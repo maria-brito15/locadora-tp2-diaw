@@ -8,294 +8,327 @@ import {
   Pedido,
   Pedidos,
 } from "../models";
-import { logado, soAgente, soCliente } from "../middleware";
-import { texto } from "../validacao";
+import { exigirAgente, exigirCliente, exigirLogin } from "../middleware";
+import { textoSemEspacos } from "../validacao";
 
-const r = Router();
+const roteador = Router();
 
-r.use("/pedidos", logado);
+roteador.use("/pedidos", exigirLogin);
 
-// Acrescenta nomes e dados relacionados para facilitar a exibição no frontend.
-async function enriquecer(pedidos: Pedido[]) {
-  const [clientes, automoveis, agentes, avaliacoes, contratos] =
-    await Promise.all([
-      Clientes.list(),
-      Automoveis.list(),
-      Agentes.list(),
-      Avaliacoes.list(),
-      Contratos.list(),
-    ]);
+async function adicionarDadosRelacionadosAosPedidos(pedidos: Pedido[]) {
+  const [
+    todosOsClientes,
+    todosOsAutomoveis,
+    todosOsAgentes,
+    todasAsAvaliacoes,
+    todosOsContratos,
+  ] = await Promise.all([
+    Clientes.list(),
+    Automoveis.list(),
+    Agentes.list(),
+    Avaliacoes.list(),
+    Contratos.list(),
+  ]);
 
-  const nomeDoAgente = (id?: string) =>
-    agentes.find((agente) => agente._id === id)?.nome ?? "—";
+  const buscarNomeDoAgente = (idDoAgente?: string) =>
+    todosOsAgentes.find((agente) => agente._id === idDoAgente)?.nome ?? "—";
 
   return pedidos
-    .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))
+    .sort((pedidoA, pedidoB) =>
+      pedidoB.criadoEm.localeCompare(pedidoA.criadoEm),
+    )
     .map((pedido) => {
-      const automovel = automoveis.find(
-        (item) => item._id === pedido.automovelId,
+      const automovelDoPedido = todosOsAutomoveis.find(
+        (automovel) => automovel._id === pedido.automovelId,
       );
 
       return {
         ...pedido,
         clienteNome:
-          clientes.find((cliente) => cliente._id === pedido.clienteId)?.nome ??
-          "—",
-        carro: automovel
-          ? `${automovel.marca} ${automovel.modelo} ${automovel.ano} (${automovel.placa})`
+          todosOsClientes.find((cliente) => cliente._id === pedido.clienteId)
+            ?.nome ?? "—",
+        carro: automovelDoPedido
+          ? `${automovelDoPedido.marca} ${automovelDoPedido.modelo} ${automovelDoPedido.ano} (${automovelDoPedido.placa})`
           : "—",
-        avaliacoes: avaliacoes
+        avaliacoes: todasAsAvaliacoes
           .filter((avaliacao) => avaliacao.pedidoId === pedido._id)
           .map((avaliacao) => ({
             ...avaliacao,
-            agenteNome: nomeDoAgente(avaliacao.agenteId),
+            agenteNome: buscarNomeDoAgente(avaliacao.agenteId),
           })),
         contrato:
-          contratos.find((contrato) => contrato.pedidoId === pedido._id) ??
+          todosOsContratos.find((contrato) => contrato.pedidoId === pedido._id) ??
           null,
       };
     });
 }
 
-// Confere se a data existe de verdade, além de verificar o formato AAAA-MM-DD.
-function dataReal(data: string) {
-  const valor = new Date(`${data}T00:00:00Z`);
+function dataExisteNoCalendario(dataNoFormatoAnoMesDia: string) {
+  const dataConvertida = new Date(`${dataNoFormatoAnoMesDia}T00:00:00Z`);
 
-  return !isNaN(valor.getTime()) && valor.toISOString().slice(0, 10) === data;
+  return (
+    !isNaN(dataConvertida.getTime()) &&
+    dataConvertida.toISOString().slice(0, 10) === dataNoFormatoAnoMesDia
+  );
 }
 
-// Valida os dados necessários para criar ou editar um pedido.
-function validar(b: any): string | null {
-  const inicio = texto(b.inicio);
-  const fim = texto(b.fim);
+function validarDadosDoPedido(corpoDaRequisicao: any): string | null {
+  const dataDeInicio = textoSemEspacos(corpoDaRequisicao.inicio);
+  const dataDeFim = textoSemEspacos(corpoDaRequisicao.fim);
 
-  if (!texto(b.automovelId)) {
+  if (!textoSemEspacos(corpoDaRequisicao.automovelId)) {
     return "Selecione um automóvel";
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || !/^\d{4}-\d{2}-\d{2}$/.test(fim)) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(dataDeInicio) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dataDeFim)
+  ) {
     return "Informe o período de aluguel";
   }
 
-  if (!dataReal(inicio) || !dataReal(fim)) {
+  if (
+    !dataExisteNoCalendario(dataDeInicio) ||
+    !dataExisteNoCalendario(dataDeFim)
+  ) {
     return "Data inválida";
   }
 
-  if (fim < inicio) {
+  if (dataDeFim < dataDeInicio) {
     return "A data final deve ser posterior à inicial";
   }
 
   return null;
 }
 
-// Retorna o pedido somente se ele pertencer ao cliente que está logado.
-async function pedidoDoCliente(req: Request) {
-  const pedido = await Pedidos.get(String(req.params.id));
+async function buscarPedidoDoClienteLogado(requisicao: Request) {
+  const pedidoEncontrado = await Pedidos.get(String(requisicao.params.id));
 
-  if (!pedido || pedido.clienteId !== req.session.user!.refId) {
+  if (
+    !pedidoEncontrado ||
+    pedidoEncontrado.clienteId !== requisicao.session.user!.refId
+  ) {
     return null;
   }
 
-  return pedido;
+  return pedidoEncontrado;
 }
 
-// Lista os pedidos. Clientes recebem somente os próprios registros.
-r.get("/pedidos", async (req, res) => {
-  const usuario = req.session.user!;
-  let filtro = {};
+roteador.get("/pedidos", async (requisicao, resposta) => {
+  const usuarioLogado = requisicao.session.user!;
+  let filtroDePedidos = {};
 
-  if (usuario.perfil === "cliente") {
-    filtro = { clienteId: usuario.refId };
-  } else if (typeof req.query.status === "string") {
-    filtro = { status: req.query.status };
+  if (usuarioLogado.perfil === "cliente") {
+    filtroDePedidos = { clienteId: usuarioLogado.refId };
+  } else if (typeof requisicao.query.status === "string") {
+    filtroDePedidos = { status: requisicao.query.status };
   }
 
-  const pedidos = await Pedidos.list(filtro);
+  const pedidosFiltrados = await Pedidos.list(filtroDePedidos);
 
-  res.json(await enriquecer(pedidos));
+  resposta.json(await adicionarDadosRelacionadosAosPedidos(pedidosFiltrados));
 });
 
-// Busca um pedido, respeitando a permissão de acesso do cliente.
-r.get("/pedidos/:id", async (req, res) => {
-  const usuario = req.session.user!;
-  const pedido = await Pedidos.get(String(req.params.id));
+roteador.get("/pedidos/:id", async (requisicao, resposta) => {
+  const usuarioLogado = requisicao.session.user!;
+  const pedidoEncontrado = await Pedidos.get(String(requisicao.params.id));
 
-  if (!pedido) {
-    return res.status(404).json({ erro: "Pedido não encontrado" });
+  if (!pedidoEncontrado) {
+    return resposta.status(404).json({ erro: "Pedido não encontrado" });
   }
 
-  if (usuario.perfil === "cliente" && pedido.clienteId !== usuario.refId) {
-    return res.status(403).json({ erro: "Acesso negado" });
+  if (
+    usuarioLogado.perfil === "cliente" &&
+    pedidoEncontrado.clienteId !== usuarioLogado.refId
+  ) {
+    return resposta.status(403).json({ erro: "Acesso negado" });
   }
 
-  const [pedidoCompleto] = await enriquecer([pedido]);
+  const [pedidoComDadosRelacionados] =
+    await adicionarDadosRelacionadosAosPedidos([pedidoEncontrado]);
 
-  res.json(pedidoCompleto);
+  resposta.json(pedidoComDadosRelacionados);
 });
 
-// Um cliente pode abrir um pedido para um automóvel existente.
-r.post("/pedidos", soCliente, async (req, res) => {
-  const erro = validar(req.body);
-  const automovelId = texto(req.body.automovelId);
+roteador.post("/pedidos", exigirCliente, async (requisicao, resposta) => {
+  const mensagemDeErro = validarDadosDoPedido(requisicao.body);
+  const idDoAutomovel = textoSemEspacos(requisicao.body.automovelId);
 
-  if (erro) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  if (!(await Automoveis.get(automovelId))) {
-    return res.status(400).json({ erro: "Automóvel inexistente" });
+  if (!(await Automoveis.get(idDoAutomovel))) {
+    return resposta.status(400).json({ erro: "Automóvel inexistente" });
   }
 
-  const id = await Pedidos.create({
-    clienteId: req.session.user!.refId,
-    automovelId,
-    inicio: texto(req.body.inicio),
-    fim: texto(req.body.fim),
+  const idDoNovoPedido = await Pedidos.create({
+    clienteId: requisicao.session.user!.refId,
+    automovelId: idDoAutomovel,
+    inicio: textoSemEspacos(requisicao.body.inicio),
+    fim: textoSemEspacos(requisicao.body.fim),
     criadoEm: new Date().toISOString(),
     status: "Em análise",
   });
 
-  res.status(201).json({ id });
+  resposta.status(201).json({ id: idDoNovoPedido });
 });
 
-// O cliente pode editar um pedido enquanto ele ainda está em análise.
-r.put("/pedidos/:id", soCliente, async (req, res) => {
-  const pedido = await pedidoDoCliente(req);
+roteador.put("/pedidos/:id", exigirCliente, async (requisicao, resposta) => {
+  const pedidoDoCliente = await buscarPedidoDoClienteLogado(requisicao);
 
-  if (!pedido) {
-    return res.status(403).json({ erro: "Acesso negado" });
+  if (!pedidoDoCliente) {
+    return resposta.status(403).json({ erro: "Acesso negado" });
   }
 
-  if (pedido.status !== "Em análise") {
-    return res
+  if (pedidoDoCliente.status !== "Em análise") {
+    return resposta
       .status(400)
       .json({ erro: "Só é possível editar pedidos em análise" });
   }
 
-  const erro = validar(req.body);
-  const automovelId = texto(req.body.automovelId);
+  const mensagemDeErro = validarDadosDoPedido(requisicao.body);
+  const idDoAutomovel = textoSemEspacos(requisicao.body.automovelId);
 
-  if (erro) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  if (!(await Automoveis.get(automovelId))) {
-    return res.status(400).json({ erro: "Automóvel inexistente" });
+  if (!(await Automoveis.get(idDoAutomovel))) {
+    return resposta.status(400).json({ erro: "Automóvel inexistente" });
   }
 
-  await Pedidos.update(pedido._id, {
-    automovelId,
-    inicio: texto(req.body.inicio),
-    fim: texto(req.body.fim),
+  await Pedidos.update(pedidoDoCliente._id, {
+    automovelId: idDoAutomovel,
+    inicio: textoSemEspacos(requisicao.body.inicio),
+    fim: textoSemEspacos(requisicao.body.fim),
   });
 
-  res.json({ ok: true });
+  resposta.json({ ok: true });
 });
 
-// O cliente pode cancelar pedidos que ainda não foram concluídos.
-r.post("/pedidos/:id/cancelar", soCliente, async (req, res) => {
-  const pedido = await pedidoDoCliente(req);
+roteador.post(
+  "/pedidos/:id/cancelar",
+  exigirCliente,
+  async (requisicao, resposta) => {
+    const pedidoDoCliente = await buscarPedidoDoClienteLogado(requisicao);
 
-  if (!pedido) {
-    return res.status(403).json({ erro: "Acesso negado" });
-  }
+    if (!pedidoDoCliente) {
+      return resposta.status(403).json({ erro: "Acesso negado" });
+    }
 
-  if (pedido.status !== "Em análise" && pedido.status !== "Aprovado") {
-    return res
-      .status(400)
-      .json({ erro: `Pedido "${pedido.status}" não pode ser cancelado` });
-  }
+    if (
+      pedidoDoCliente.status !== "Em análise" &&
+      pedidoDoCliente.status !== "Aprovado"
+    ) {
+      return resposta.status(400).json({
+        erro: `Pedido "${pedidoDoCliente.status}" não pode ser cancelado`,
+      });
+    }
 
-  await Pedidos.update(pedido._id, { status: "Cancelado" });
+    await Pedidos.update(pedidoDoCliente._id, { status: "Cancelado" });
 
-  // Se houver contrato de crédito, sua situação também passa para cancelado.
-  const contratos = await Contratos.list({ pedidoId: pedido._id });
-
-  for (const contrato of contratos) {
-    await Contratos.update(contrato._id, { situacao: "Cancelado" });
-  }
-
-  res.json({ ok: true });
-});
-
-// Um agente avalia o pedido e pode, se for um banco, conceder crédito.
-r.post("/pedidos/:id/avaliar", soAgente, async (req, res) => {
-  const pedido = await Pedidos.get(String(req.params.id));
-  const agente = await Agentes.get(req.session.user!.refId);
-
-  if (!pedido || !agente) {
-    return res.status(404).json({ erro: "Não encontrado" });
-  }
-
-  if (pedido.status !== "Em análise") {
-    return res.status(400).json({
-      erro: "Só pedidos em análise podem ser avaliados (pedido cancelado não pode ser aprovado)",
+    const contratosDoPedido = await Contratos.list({
+      pedidoId: pedidoDoCliente._id,
     });
-  }
 
-  const parecer = req.body.parecer;
-  const observacao = texto(req.body.observacao);
+    for (const contrato of contratosDoPedido) {
+      await Contratos.update(contrato._id, { situacao: "Cancelado" });
+    }
 
-  if (parecer !== "aprovado" && parecer !== "reprovado") {
-    return res.status(400).json({ erro: "Parecer inválido" });
-  }
+    resposta.json({ ok: true });
+  },
+);
 
-  if (!observacao) {
-    return res.status(400).json({ erro: "Informe a justificativa" });
-  }
+roteador.post(
+  "/pedidos/:id/avaliar",
+  exigirAgente,
+  async (requisicao, resposta) => {
+    const pedidoAvaliado = await Pedidos.get(String(requisicao.params.id));
+    const agenteAvaliador = await Agentes.get(requisicao.session.user!.refId);
 
-  const valor = Number(req.body.valor || 0);
-  const prazo = Number(req.body.prazo || 0);
-  const comCredito = parecer === "aprovado" && valor > 0;
+    if (!pedidoAvaliado || !agenteAvaliador) {
+      return resposta.status(404).json({ erro: "Não encontrado" });
+    }
 
-  if (comCredito && agente.tipo !== "banco") {
-    return res.status(400).json({
-      erro: "Contrato de crédito só pode ser concedido por agente do tipo banco",
+    if (pedidoAvaliado.status !== "Em análise") {
+      return resposta.status(400).json({
+        erro: "Só pedidos em análise podem ser avaliados (pedido cancelado não pode ser aprovado)",
+      });
+    }
+
+    const parecer = requisicao.body.parecer;
+    const observacao = textoSemEspacos(requisicao.body.observacao);
+
+    if (parecer !== "aprovado" && parecer !== "reprovado") {
+      return resposta.status(400).json({ erro: "Parecer inválido" });
+    }
+
+    if (!observacao) {
+      return resposta.status(400).json({ erro: "Informe a justificativa" });
+    }
+
+    const valorDoCredito = Number(requisicao.body.valor || 0);
+    const prazoDoCreditoEmMeses = Number(requisicao.body.prazo || 0);
+    const deveConcederCredito = parecer === "aprovado" && valorDoCredito > 0;
+
+    if (deveConcederCredito && agenteAvaliador.tipo !== "banco") {
+      return resposta.status(400).json({
+        erro: "Contrato de crédito só pode ser concedido por agente do tipo banco",
+      });
+    }
+
+    if (
+      deveConcederCredito &&
+      (!Number.isInteger(prazoDoCreditoEmMeses) || prazoDoCreditoEmMeses <= 0)
+    ) {
+      return resposta.status(400).json({ erro: "Informe o prazo do crédito" });
+    }
+
+    await Avaliacoes.create({
+      pedidoId: pedidoAvaliado._id,
+      agenteId: agenteAvaliador._id,
+      data: new Date().toISOString(),
+      parecer,
+      observacao,
     });
-  }
 
-  if (comCredito && (!Number.isInteger(prazo) || prazo <= 0)) {
-    return res.status(400).json({ erro: "Informe o prazo do crédito" });
-  }
-
-  await Avaliacoes.create({
-    pedidoId: pedido._id,
-    agenteId: agente._id,
-    data: new Date().toISOString(),
-    parecer,
-    observacao,
-  });
-
-  await Pedidos.update(pedido._id, {
-    status: parecer === "aprovado" ? "Aprovado" : "Reprovado",
-    agenteId: agente._id,
-  });
-
-  if (comCredito) {
-    await Contratos.create({
-      pedidoId: pedido._id,
-      bancoId: agente._id,
-      valor,
-      prazo,
-      situacao: texto(req.body.situacao) || "Concedido",
+    await Pedidos.update(pedidoAvaliado._id, {
+      status: parecer === "aprovado" ? "Aprovado" : "Reprovado",
+      agenteId: agenteAvaliador._id,
     });
-  }
 
-  res.json({ ok: true });
-});
+    if (deveConcederCredito) {
+      await Contratos.create({
+        pedidoId: pedidoAvaliado._id,
+        bancoId: agenteAvaliador._id,
+        valor: valorDoCredito,
+        prazo: prazoDoCreditoEmMeses,
+        situacao: textoSemEspacos(requisicao.body.situacao) || "Concedido",
+      });
+    }
 
-// Após a aprovação, um agente pode iniciar a execução do contrato.
-r.post("/pedidos/:id/executar", soAgente, async (req, res) => {
-  const pedido = await Pedidos.get(String(req.params.id));
+    resposta.json({ ok: true });
+  },
+);
 
-  if (!pedido || pedido.status !== "Aprovado") {
-    return res
-      .status(400)
-      .json({ erro: "Apenas pedidos aprovados podem entrar em execução" });
-  }
+roteador.post(
+  "/pedidos/:id/executar",
+  exigirAgente,
+  async (requisicao, resposta) => {
+    const pedidoEncontrado = await Pedidos.get(String(requisicao.params.id));
 
-  await Pedidos.update(pedido._id, { status: "Contrato em execução" });
-  res.json({ ok: true });
-});
+    if (!pedidoEncontrado || pedidoEncontrado.status !== "Aprovado") {
+      return resposta
+        .status(400)
+        .json({ erro: "Apenas pedidos aprovados podem entrar em execução" });
+    }
 
-export default r;
+    await Pedidos.update(pedidoEncontrado._id, {
+      status: "Contrato em execução",
+    });
+    resposta.json({ ok: true });
+  },
+);
+
+export default roteador;

@@ -1,4 +1,4 @@
-import { fechar, init } from "./mongo";
+import { fecharConexao, conectarAoBanco } from "./mongo";
 import {
   Agentes,
   Automoveis,
@@ -8,38 +8,36 @@ import {
   criarUsuario,
 } from "./models";
 
-// Cria dados iniciais para facilitar os testes e a apresentação do sistema.
-async function executarSeed() {
-  await init();
+async function popularBancoComDadosDeDemonstracao() {
+  await conectarAoBanco();
 
-  // Evita cadastrar os mesmos dados de demonstração mais de uma vez.
-  const bancoExistente = await Usuarios.list({ email: "banco@demo.com" });
+  const usuariosDoBancoDemo = await Usuarios.list({ email: "banco@demo.com" });
 
-  if (bancoExistente.length > 0) {
+  if (usuariosDoBancoDemo.length > 0) {
     console.log("Banco já populado.");
 
     return;
   }
 
-  const banco = await Agentes.create({
+  const idDoBancoDemo = await Agentes.create({
     nome: "Banco Demo S.A.",
     cnpj: "00.000.000/0001-00",
     endereco: "Av. Central, 1",
     tipo: "banco",
   });
 
-  await criarUsuario("banco@demo.com", "123456", "agente", banco);
+  await criarUsuario("banco@demo.com", "123456", "agente", idDoBancoDemo);
 
-  const empresa = await Agentes.create({
+  const idDaEmpresaDemo = await Agentes.create({
     nome: "Locadora Demo Ltda",
     cnpj: "11.111.111/0001-11",
     endereco: "Rua B, 20",
     tipo: "empresa",
   });
 
-  await criarUsuario("empresa@demo.com", "123456", "agente", empresa);
+  await criarUsuario("empresa@demo.com", "123456", "agente", idDaEmpresaDemo);
 
-  const cliente = await Clientes.create({
+  const idDoClienteDemo = await Clientes.create({
     nome: "Maria Silva",
     cpf: "123.456.789-00",
     rg: "MG-12.345.678",
@@ -48,16 +46,16 @@ async function executarSeed() {
     empregos: [{ entidade: "Acme", rendimento: 8000 }],
   });
 
-  await criarUsuario("cliente@demo.com", "123456", "cliente", cliente);
+  await criarUsuario("cliente@demo.com", "123456", "cliente", idDoClienteDemo);
 
-  const automovel = await Automoveis.create({
+  const idDoCorollaDaEmpresa = await Automoveis.create({
     marca: "Toyota",
     modelo: "Corolla",
     ano: 2022,
     placa: "ABC1D23",
     matricula: "RENAVAM-001",
     proprietarioTipo: "empresa",
-    proprietarioId: empresa,
+    proprietarioId: idDaEmpresaDemo,
   });
 
   await Automoveis.create({
@@ -67,12 +65,12 @@ async function executarSeed() {
     placa: "XYZ9K88",
     matricula: "RENAVAM-002",
     proprietarioTipo: "banco",
-    proprietarioId: banco,
+    proprietarioId: idDoBancoDemo,
   });
 
   await Pedidos.create({
-    clienteId: cliente,
-    automovelId: automovel,
+    clienteId: idDoClienteDemo,
+    automovelId: idDoCorollaDaEmpresa,
     inicio: "2026-12-01",
     fim: "2026-12-10",
     criadoEm: new Date().toISOString(),
@@ -84,9 +82,9 @@ async function executarSeed() {
   );
 }
 
-executarSeed()
-  .catch((erro) => {
-    console.error(erro);
+popularBancoComDadosDeDemonstracao()
+  .catch((erroOcorrido) => {
+    console.error(erroOcorrido);
     process.exitCode = 1;
   })
-  .finally(fechar);
+  .finally(fecharConexao);

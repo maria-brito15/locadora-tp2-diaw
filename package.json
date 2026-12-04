@@ -15,7 +15,12 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "format": "prettier --write src frontend/src e2e playwright.config.ts",
-    "format:check": "prettier --check src frontend/src e2e playwright.config.ts"
+    "format:check": "prettier --check src frontend/src e2e playwright.config.ts",
+    "seed:agentes": "tsx src/seeds/seed-agentes.ts",
+    "seed:clientes": "tsx src/seeds/seed-clientes.ts",
+    "seed:automoveis": "tsx src/seeds/seed-automoveis.ts",
+    "seed:pedidos": "tsx src/seeds/seed-pedidos.ts",
+    "seed:avaliacoes": "tsx src/seeds/seed-avaliacoes-contratos.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

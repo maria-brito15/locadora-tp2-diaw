@@ -1,45 +1,47 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { Agentes, Clientes, Usuarios } from "../models";
-import { texto } from "../validacao";
+import { textoSemEspacos } from "../validacao";
 
-const r = Router();
+const roteador = Router();
 
-// Retorna os dados da sessão atual, ou null quando ninguém está logado.
-r.get("/me", (req, res) => {
-  res.json({ user: req.session.user ?? null });
+roteador.get("/me", (requisicao, resposta) => {
+  resposta.json({ user: requisicao.session.user ?? null });
 });
 
-// Confere as credenciais e salva os dados básicos do usuário na sessão.
-r.post("/login", async (req, res) => {
-  const email = texto(req.body.email).toLowerCase();
-  const senha =
-    typeof req.body.senha === "string" ? req.body.senha : "";
-  const [usuario] = await Usuarios.list({ email });
+roteador.post("/login", async (requisicao, resposta) => {
+  const emailInformado = textoSemEspacos(requisicao.body.email).toLowerCase();
+  const senhaInformada =
+    typeof requisicao.body.senha === "string" ? requisicao.body.senha : "";
+  const [usuarioEncontrado] = await Usuarios.list({ email: emailInformado });
 
-  if (!usuario || !bcrypt.compareSync(senha, usuario.senha)) {
-    return res.status(401).json({ erro: "Credenciais inválidas" });
+  if (
+    !usuarioEncontrado ||
+    !bcrypt.compareSync(senhaInformada, usuarioEncontrado.senha)
+  ) {
+    return resposta.status(401).json({ erro: "Credenciais inválidas" });
   }
 
-  // O perfil indica em qual coleção encontrar os dados da pessoa ou empresa.
-  const agente =
-    usuario.perfil === "agente" ? await Agentes.get(usuario.refId) : null;
-  const pessoa = agente ?? (await Clientes.get(usuario.refId));
+  const agenteDoUsuario =
+    usuarioEncontrado.perfil === "agente"
+      ? await Agentes.get(usuarioEncontrado.refId)
+      : null;
+  const pessoaOuEmpresaDoUsuario =
+    agenteDoUsuario ?? (await Clientes.get(usuarioEncontrado.refId));
 
-  req.session.user = {
-    id: usuario._id,
-    perfil: usuario.perfil,
-    refId: usuario.refId,
-    nome: pessoa?.nome ?? usuario.email,
-    tipoAgente: agente?.tipo,
+  requisicao.session.user = {
+    id: usuarioEncontrado._id,
+    perfil: usuarioEncontrado.perfil,
+    refId: usuarioEncontrado.refId,
+    nome: pessoaOuEmpresaDoUsuario?.nome ?? usuarioEncontrado.email,
+    tipoAgente: agenteDoUsuario?.tipo,
   };
 
-  res.json({ user: req.session.user });
+  resposta.json({ user: requisicao.session.user });
 });
 
-// Encerra a sessão no servidor.
-r.post("/logout", (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+roteador.post("/logout", (requisicao, resposta) => {
+  requisicao.session.destroy(() => resposta.json({ ok: true }));
 });
 
-export default r;
+export default roteador;

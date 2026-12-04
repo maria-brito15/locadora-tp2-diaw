@@ -7,187 +7,217 @@ import {
   Contratos,
   Pedidos,
 } from "../models";
-import { logado, soAgente } from "../middleware";
-import { texto } from "../validacao";
+import { exigirAgente, exigirLogin } from "../middleware";
+import { textoSemEspacos } from "../validacao";
 
-const r = Router();
+const roteador = Router();
 
-r.use("/contratos", logado);
+roteador.use("/contratos", exigirLogin);
 
-// Dados aceitos no cadastro e na edição de um contrato.
-interface DadosContrato {
+interface DadosDoContrato {
   valor: number;
   prazo: number;
   situacao: string;
 }
 
-function ler(b: any): { erro?: string; dados?: DadosContrato } {
-  const valor = Number(b.valor);
-  const prazo = Number(b.prazo);
-  const situacao = texto(b.situacao);
+function validarDadosDoContrato(corpoDaRequisicao: any): {
+  mensagemDeErro?: string;
+  dadosValidados?: DadosDoContrato;
+} {
+  const valorFinanciado = Number(corpoDaRequisicao.valor);
+  const prazoEmMeses = Number(corpoDaRequisicao.prazo);
+  const situacaoDoCredito = textoSemEspacos(corpoDaRequisicao.situacao);
 
-  if (valor <= 0 || !Number.isFinite(valor)) {
-    return { erro: "Informe o valor financiado" };
+  if (valorFinanciado <= 0 || !Number.isFinite(valorFinanciado)) {
+    return { mensagemDeErro: "Informe o valor financiado" };
   }
 
-  if (!Number.isInteger(prazo) || prazo <= 0) {
-    return { erro: "Informe o prazo em meses" };
+  if (!Number.isInteger(prazoEmMeses) || prazoEmMeses <= 0) {
+    return { mensagemDeErro: "Informe o prazo em meses" };
   }
 
-  if (!situacao) {
-    return { erro: "Informe a situação do crédito" };
+  if (!situacaoDoCredito) {
+    return { mensagemDeErro: "Informe a situação do crédito" };
   }
 
-  return { dados: { valor, prazo, situacao } };
+  return {
+    dadosValidados: {
+      valor: valorFinanciado,
+      prazo: prazoEmMeses,
+      situacao: situacaoDoCredito,
+    },
+  };
 }
 
-// Acrescenta informações de pedido, cliente, automóvel e banco aos contratos.
-async function enriquecer(contratos: Contrato[]) {
-  const [pedidos, clientes, automoveis, agentes] = await Promise.all([
-    Pedidos.list(),
-    Clientes.list(),
-    Automoveis.list(),
-    Agentes.list(),
-  ]);
+async function adicionarDadosRelacionadosAosContratos(
+  contratos: Contrato[],
+) {
+  const [todosOsPedidos, todosOsClientes, todosOsAutomoveis, todosOsAgentes] =
+    await Promise.all([
+      Pedidos.list(),
+      Clientes.list(),
+      Automoveis.list(),
+      Agentes.list(),
+    ]);
 
   return contratos.map((contrato) => {
-    const pedido = pedidos.find((item) => item._id === contrato.pedidoId);
-    const automovel = automoveis.find(
-      (item) => item._id === pedido?.automovelId,
+    const pedidoDoContrato = todosOsPedidos.find(
+      (pedido) => pedido._id === contrato.pedidoId,
+    );
+    const automovelDoPedido = todosOsAutomoveis.find(
+      (automovel) => automovel._id === pedidoDoContrato?.automovelId,
     );
 
     return {
       ...contrato,
       bancoNome:
-        agentes.find((item) => item._id === contrato.bancoId)?.nome ?? "—",
+        todosOsAgentes.find((agente) => agente._id === contrato.bancoId)
+          ?.nome ?? "—",
       clienteNome:
-        clientes.find((item) => item._id === pedido?.clienteId)?.nome ?? "—",
-      carro: automovel
-        ? `${automovel.marca} ${automovel.modelo} ${automovel.ano} (${automovel.placa})`
+        todosOsClientes.find(
+          (cliente) => cliente._id === pedidoDoContrato?.clienteId,
+        )?.nome ?? "—",
+      carro: automovelDoPedido
+        ? `${automovelDoPedido.marca} ${automovelDoPedido.modelo} ${automovelDoPedido.ano} (${automovelDoPedido.placa})`
         : "—",
-      status: pedido?.status ?? "—",
+      status: pedidoDoContrato?.status ?? "—",
     };
   });
 }
 
-// Retorna o agente somente quando a conta pertence a um banco.
-async function banco(refId: string) {
-  const agente = await Agentes.get(refId);
+async function buscarAgenteSeForBanco(idDoAgente: string) {
+  const agenteEncontrado = await Agentes.get(idDoAgente);
 
-  return agente?.tipo === "banco" ? agente : null;
+  return agenteEncontrado?.tipo === "banco" ? agenteEncontrado : null;
 }
 
-// Clientes veem apenas contratos ligados aos próprios pedidos.
-r.get("/contratos", async (req, res) => {
-  const usuario = req.session.user!;
-  let lista = await Contratos.list();
+roteador.get("/contratos", async (requisicao, resposta) => {
+  const usuarioLogado = requisicao.session.user!;
+  let contratosVisiveis = await Contratos.list();
 
-  if (usuario.perfil === "cliente") {
-    const pedidos = await Pedidos.list({ clienteId: usuario.refId });
-    const idsDosPedidos = pedidos.map((pedido) => pedido._id);
+  if (usuarioLogado.perfil === "cliente") {
+    const pedidosDoCliente = await Pedidos.list({
+      clienteId: usuarioLogado.refId,
+    });
+    const idsDosPedidosDoCliente = pedidosDoCliente.map(
+      (pedido) => pedido._id,
+    );
 
-    lista = lista.filter((contrato) =>
-      idsDosPedidos.includes(contrato.pedidoId),
+    contratosVisiveis = contratosVisiveis.filter((contrato) =>
+      idsDosPedidosDoCliente.includes(contrato.pedidoId),
     );
   }
 
-  res.json(await enriquecer(lista));
+  resposta.json(await adicionarDadosRelacionadosAosContratos(contratosVisiveis));
 });
 
-// Busca um contrato pelo ID. A rota é restrita aos agentes.
-r.get("/contratos/:id", soAgente, async (req, res) => {
-  const contrato = await Contratos.get(String(req.params.id));
+roteador.get("/contratos/:id", exigirAgente, async (requisicao, resposta) => {
+  const contratoEncontrado = await Contratos.get(String(requisicao.params.id));
 
-  if (!contrato) {
-    return res.status(404).json({ erro: "Contrato não encontrado" });
+  if (!contratoEncontrado) {
+    return resposta.status(404).json({ erro: "Contrato não encontrado" });
   }
 
-  res.json(contrato);
+  resposta.json(contratoEncontrado);
 });
 
-// Somente um agente de banco pode criar contratos de crédito.
-r.post("/contratos", soAgente, async (req, res) => {
-  const agenteBanco = await banco(req.session.user!.refId);
+roteador.post("/contratos", exigirAgente, async (requisicao, resposta) => {
+  const bancoConcedente = await buscarAgenteSeForBanco(
+    requisicao.session.user!.refId,
+  );
 
-  if (!agenteBanco) {
-    return res.status(403).json({
+  if (!bancoConcedente) {
+    return resposta.status(403).json({
       erro: "Contrato de crédito só pode ser concedido por agente do tipo banco",
     });
   }
 
-  const { erro, dados } = ler(req.body);
+  const { mensagemDeErro, dadosValidados } = validarDadosDoContrato(
+    requisicao.body,
+  );
 
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  const pedido = await Pedidos.get(texto(req.body.pedidoId));
+  const pedidoDoContrato = await Pedidos.get(
+    textoSemEspacos(requisicao.body.pedidoId),
+  );
 
-  if (!pedido) {
-    return res.status(404).json({ erro: "Pedido não encontrado" });
+  if (!pedidoDoContrato) {
+    return resposta.status(404).json({ erro: "Pedido não encontrado" });
   }
 
-  if (pedido.status !== "Aprovado" && pedido.status !== "Contrato em execução") {
-    return res
+  if (
+    pedidoDoContrato.status !== "Aprovado" &&
+    pedidoDoContrato.status !== "Contrato em execução"
+  ) {
+    return resposta
       .status(400)
       .json({ erro: "Só pedidos aprovados podem ter contrato de crédito" });
   }
 
-  if ((await Contratos.list({ pedidoId: pedido._id })).length > 0) {
-    return res.status(409).json({ erro: "O pedido já possui contrato" });
+  if ((await Contratos.list({ pedidoId: pedidoDoContrato._id })).length > 0) {
+    return resposta.status(409).json({ erro: "O pedido já possui contrato" });
   }
 
-  const id = await Contratos.create({
-    pedidoId: pedido._id,
-    bancoId: agenteBanco._id,
-    valor: dados.valor,
-    prazo: dados.prazo,
-    situacao: dados.situacao,
+  const idDoNovoContrato = await Contratos.create({
+    pedidoId: pedidoDoContrato._id,
+    bancoId: bancoConcedente._id,
+    valor: dadosValidados.valor,
+    prazo: dadosValidados.prazo,
+    situacao: dadosValidados.situacao,
   });
 
-  res.status(201).json({ id });
+  resposta.status(201).json({ id: idDoNovoContrato });
 });
 
-// O contrato só pode ser alterado pelo banco que o concedeu.
-r.put("/contratos/:id", soAgente, async (req, res) => {
-  const contrato = await Contratos.get(String(req.params.id));
+roteador.put("/contratos/:id", exigirAgente, async (requisicao, resposta) => {
+  const contratoEncontrado = await Contratos.get(String(requisicao.params.id));
 
-  if (!contrato) {
-    return res.status(404).json({ erro: "Contrato não encontrado" });
+  if (!contratoEncontrado) {
+    return resposta.status(404).json({ erro: "Contrato não encontrado" });
   }
 
-  if (contrato.bancoId !== req.session.user!.refId) {
-    return res
+  if (contratoEncontrado.bancoId !== requisicao.session.user!.refId) {
+    return resposta
       .status(403)
       .json({ erro: "Apenas o banco concedente pode alterar o contrato" });
   }
 
-  const { erro, dados } = ler(req.body);
+  const { mensagemDeErro, dadosValidados } = validarDadosDoContrato(
+    requisicao.body,
+  );
 
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  await Contratos.update(contrato._id, dados);
-  res.json({ ok: true });
+  await Contratos.update(contratoEncontrado._id, dadosValidados);
+  resposta.json({ ok: true });
 });
 
-// O contrato só pode ser excluído pelo banco que o concedeu.
-r.delete("/contratos/:id", soAgente, async (req, res) => {
-  const contrato = await Contratos.get(String(req.params.id));
+roteador.delete(
+  "/contratos/:id",
+  exigirAgente,
+  async (requisicao, resposta) => {
+    const contratoEncontrado = await Contratos.get(
+      String(requisicao.params.id),
+    );
 
-  if (!contrato) {
-    return res.status(404).json({ erro: "Contrato não encontrado" });
-  }
+    if (!contratoEncontrado) {
+      return resposta.status(404).json({ erro: "Contrato não encontrado" });
+    }
 
-  if (contrato.bancoId !== req.session.user!.refId) {
-    return res
-      .status(403)
-      .json({ erro: "Apenas o banco concedente pode excluir o contrato" });
-  }
+    if (contratoEncontrado.bancoId !== requisicao.session.user!.refId) {
+      return resposta
+        .status(403)
+        .json({ erro: "Apenas o banco concedente pode excluir o contrato" });
+    }
 
-  await Contratos.remove(contrato._id);
-  res.json({ ok: true });
-});
+    await Contratos.remove(contratoEncontrado._id);
+    resposta.json({ ok: true });
+  },
+);
 
-export default r;
+export default roteador;

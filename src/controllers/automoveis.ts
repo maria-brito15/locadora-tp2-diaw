@@ -1,38 +1,35 @@
 import { Router } from "express";
 import { Agentes, Automovel, Automoveis, Clientes, Pedidos } from "../models";
-import { logado, soAgente } from "../middleware";
-import { texto } from "../validacao";
+import { exigirAgente, exigirLogin } from "../middleware";
+import { textoSemEspacos } from "../validacao";
 
-const r = Router();
+const roteador = Router();
 
-// Qualquer usuário autenticado pode consultar os automóveis.
-r.use("/automoveis", logado);
+roteador.use("/automoveis", exigirLogin);
 
-// Monta as opções de proprietário usadas no formulário de automóveis.
-async function donos() {
-  const [clientes, agentes] = await Promise.all([
+async function listarOpcoesDeProprietarios() {
+  const [todosOsClientes, todosOsAgentes] = await Promise.all([
     Clientes.list(),
     Agentes.list(),
   ]);
 
-  const donosClientes = clientes.map((cliente) => ({
+  const opcoesDeClientes = todosOsClientes.map((cliente) => ({
     v: `cliente:${cliente._id}`,
     t: `Cliente — ${cliente.nome}`,
   }));
 
-  const donosAgentes = agentes.map((agente) => ({
+  const opcoesDeAgentes = todosOsAgentes.map((agente) => ({
     v: `${agente.tipo}:${agente._id}`,
     t: `${agente.tipo === "banco" ? "Banco" : "Empresa"} — ${agente.nome}`,
   }));
 
-  return [...donosClientes, ...donosAgentes];
+  return [...opcoesDeClientes, ...opcoesDeAgentes];
 }
 
-// Confere os dados do automóvel e verifica se o proprietário existe.
-function ler(
-  b: any,
-  listaDeDonos: { v: string }[],
-): { erro?: string; dados?: Omit<Automovel, "_id"> } {
+function validarDadosDoAutomovel(
+  corpoDaRequisicao: any,
+  opcoesDeProprietarios: { v: string }[],
+): { mensagemDeErro?: string; dadosValidados?: Omit<Automovel, "_id"> } {
   const camposObrigatorios = [
     "marca",
     "modelo",
@@ -42,126 +39,154 @@ function ler(
     "proprietario",
   ];
 
-  for (const campo of camposObrigatorios) {
-    const valor = typeof b[campo] === "number" ? String(b[campo]) : b[campo];
+  for (const nomeDoCampo of camposObrigatorios) {
+    const valorDoCampo =
+      typeof corpoDaRequisicao[nomeDoCampo] === "number"
+        ? String(corpoDaRequisicao[nomeDoCampo])
+        : corpoDaRequisicao[nomeDoCampo];
 
-    if (!texto(valor)) {
-      return { erro: `Campo "${campo}" é obrigatório` };
+    if (!textoSemEspacos(valorDoCampo)) {
+      return { mensagemDeErro: `Campo "${nomeDoCampo}" é obrigatório` };
     }
   }
 
-  const ano = Number(b.ano);
+  const anoDoAutomovel = Number(corpoDaRequisicao.ano);
 
-  if (!Number.isInteger(ano) || ano < 1900 || ano > 2100) {
-    return { erro: "Ano inválido" };
+  if (
+    !Number.isInteger(anoDoAutomovel) ||
+    anoDoAutomovel < 1900 ||
+    anoDoAutomovel > 2100
+  ) {
+    return { mensagemDeErro: "Ano inválido" };
   }
 
-  const proprietario = texto(b.proprietario);
-  const existeProprietario = listaDeDonos.some(
-    (dono) => dono.v === proprietario,
+  const proprietarioInformado = textoSemEspacos(corpoDaRequisicao.proprietario);
+  const proprietarioExiste = opcoesDeProprietarios.some(
+    (opcao) => opcao.v === proprietarioInformado,
   );
 
-  if (!existeProprietario) {
-    return { erro: "Proprietário inválido (cliente, empresa ou banco)" };
+  if (!proprietarioExiste) {
+    return { mensagemDeErro: "Proprietário inválido (cliente, empresa ou banco)" };
   }
 
-  const [tipo, id] = proprietario.split(":");
+  const [tipoDoProprietario, idDoProprietario] =
+    proprietarioInformado.split(":");
 
   return {
-    dados: {
-      marca: texto(b.marca),
-      modelo: texto(b.modelo),
-      ano,
-      placa: texto(b.placa).toUpperCase(),
-      matricula: texto(b.matricula),
-      proprietarioTipo: tipo as Automovel["proprietarioTipo"],
-      proprietarioId: id,
+    dadosValidados: {
+      marca: textoSemEspacos(corpoDaRequisicao.marca),
+      modelo: textoSemEspacos(corpoDaRequisicao.modelo),
+      ano: anoDoAutomovel,
+      placa: textoSemEspacos(corpoDaRequisicao.placa).toUpperCase(),
+      matricula: textoSemEspacos(corpoDaRequisicao.matricula),
+      proprietarioTipo:
+        tipoDoProprietario as Automovel["proprietarioTipo"],
+      proprietarioId: idDoProprietario,
     },
   };
 }
 
-// Lista os automóveis e inclui o nome do proprietário para exibição.
-r.get("/automoveis", async (_req, res) => {
-  const listaDeDonos = await donos();
-  const automoveis = await Automoveis.list();
+roteador.get("/automoveis", async (_requisicao, resposta) => {
+  const opcoesDeProprietarios = await listarOpcoesDeProprietarios();
+  const todosOsAutomoveis = await Automoveis.list();
 
-  const resultado = automoveis.map((automovel) => {
-    const chave = `${automovel.proprietarioTipo}:${automovel.proprietarioId}`;
-    const dono = listaDeDonos.find((item) => item.v === chave);
+  const automoveisComNomeDoProprietario = todosOsAutomoveis.map(
+    (automovel) => {
+      const chaveDoProprietario = `${automovel.proprietarioTipo}:${automovel.proprietarioId}`;
+      const opcaoDoProprietario = opcoesDeProprietarios.find(
+        (opcao) => opcao.v === chaveDoProprietario,
+      );
 
-    return {
-      ...automovel,
-      proprietarioNome: dono?.t ?? "—",
-    };
-  });
+      return {
+        ...automovel,
+        proprietarioNome: opcaoDoProprietario?.t ?? "—",
+      };
+    },
+  );
 
-  res.json(resultado);
+  resposta.json(automoveisComNomeDoProprietario);
 });
 
-// A lista de proprietários é usada somente por agentes no formulário.
-r.get("/automoveis/donos", soAgente, async (_req, res) => {
-  res.json(await donos());
-});
+roteador.get(
+  "/automoveis/donos",
+  exigirAgente,
+  async (_requisicao, resposta) => {
+    resposta.json(await listarOpcoesDeProprietarios());
+  },
+);
 
-// Busca os dados de um automóvel para preencher o formulário de edição.
-r.get("/automoveis/:id", soAgente, async (req, res) => {
-  const automovel = await Automoveis.get(String(req.params.id));
+roteador.get(
+  "/automoveis/:id",
+  exigirAgente,
+  async (requisicao, resposta) => {
+    const automovelEncontrado = await Automoveis.get(
+      String(requisicao.params.id),
+    );
 
-  if (!automovel) {
-    return res.status(404).json({ erro: "Automóvel não encontrado" });
-  }
+    if (!automovelEncontrado) {
+      return resposta.status(404).json({ erro: "Automóvel não encontrado" });
+    }
 
-  res.json({
-    ...automovel,
-    proprietario: `${automovel.proprietarioTipo}:${automovel.proprietarioId}`,
-  });
-});
-
-// Somente agentes podem cadastrar e editar automóveis.
-r.post("/automoveis", soAgente, async (req, res) => {
-  const { erro, dados } = ler(req.body, await donos());
-
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
-  }
-
-  const id = await Automoveis.create(dados);
-
-  res.status(201).json({ id });
-});
-
-r.put("/automoveis/:id", soAgente, async (req, res) => {
-  const id = String(req.params.id);
-  const { erro, dados } = ler(req.body, await donos());
-
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
-  }
-
-  if (!(await Automoveis.get(id))) {
-    return res.status(404).json({ erro: "Automóvel não encontrado" });
-  }
-
-  await Automoveis.update(id, dados);
-  res.json({ ok: true });
-});
-
-// Não permite excluir automóveis que já aparecem em pedidos de aluguel.
-r.delete("/automoveis/:id", soAgente, async (req, res) => {
-  const id = String(req.params.id);
-
-  if (!(await Automoveis.get(id))) {
-    return res.status(404).json({ erro: "Automóvel não encontrado" });
-  }
-
-  if ((await Pedidos.list({ automovelId: id })).length > 0) {
-    return res.status(409).json({
-      erro: "Não é possível excluir: há pedidos de aluguel para este automóvel",
+    resposta.json({
+      ...automovelEncontrado,
+      proprietario: `${automovelEncontrado.proprietarioTipo}:${automovelEncontrado.proprietarioId}`,
     });
+  },
+);
+
+roteador.post("/automoveis", exigirAgente, async (requisicao, resposta) => {
+  const { mensagemDeErro, dadosValidados } = validarDadosDoAutomovel(
+    requisicao.body,
+    await listarOpcoesDeProprietarios(),
+  );
+
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  await Automoveis.remove(id);
-  res.json({ ok: true });
+  const idDoNovoAutomovel = await Automoveis.create(dadosValidados);
+
+  resposta.status(201).json({ id: idDoNovoAutomovel });
 });
 
-export default r;
+roteador.put("/automoveis/:id", exigirAgente, async (requisicao, resposta) => {
+  const idDoAutomovel = String(requisicao.params.id);
+  const { mensagemDeErro, dadosValidados } = validarDadosDoAutomovel(
+    requisicao.body,
+    await listarOpcoesDeProprietarios(),
+  );
+
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
+  }
+
+  if (!(await Automoveis.get(idDoAutomovel))) {
+    return resposta.status(404).json({ erro: "Automóvel não encontrado" });
+  }
+
+  await Automoveis.update(idDoAutomovel, dadosValidados);
+  resposta.json({ ok: true });
+});
+
+roteador.delete(
+  "/automoveis/:id",
+  exigirAgente,
+  async (requisicao, resposta) => {
+    const idDoAutomovel = String(requisicao.params.id);
+
+    if (!(await Automoveis.get(idDoAutomovel))) {
+      return resposta.status(404).json({ erro: "Automóvel não encontrado" });
+    }
+
+    if ((await Pedidos.list({ automovelId: idDoAutomovel })).length > 0) {
+      return resposta.status(409).json({
+        erro: "Não é possível excluir: há pedidos de aluguel para este automóvel",
+      });
+    }
+
+    await Automoveis.remove(idDoAutomovel);
+    resposta.json({ ok: true });
+  },
+);
+
+export default roteador;

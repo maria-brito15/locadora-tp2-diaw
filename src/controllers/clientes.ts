@@ -10,192 +10,211 @@ import {
   emailLivre,
   removerUsuarioDe,
 } from "../models";
-import { logado } from "../middleware";
-import { emailValido, soDigitos, texto } from "../validacao";
+import { exigirLogin } from "../middleware";
+import {
+  apenasDigitos,
+  emailTemFormatoValido,
+  textoSemEspacos,
+} from "../validacao";
 
-const r = Router();
+const roteador = Router();
 
-// Valida os dados usados tanto no cadastro quanto na edição do cliente.
-function ler(b: any): { erro?: string; dados?: Omit<Cliente, "_id"> } {
+function validarDadosDoCliente(corpoDaRequisicao: any): {
+  mensagemDeErro?: string;
+  dadosValidados?: Omit<Cliente, "_id">;
+} {
   const camposObrigatorios = ["nome", "cpf", "rg", "endereco", "profissao"];
 
-  for (const campo of camposObrigatorios) {
-    if (!texto(b[campo])) {
-      return { erro: `Campo "${campo}" é obrigatório` };
+  for (const nomeDoCampo of camposObrigatorios) {
+    if (!textoSemEspacos(corpoDaRequisicao[nomeDoCampo])) {
+      return { mensagemDeErro: `Campo "${nomeDoCampo}" é obrigatório` };
     }
   }
 
-  if (soDigitos(texto(b.cpf)).length !== 11) {
-    return { erro: "CPF deve ter 11 dígitos" };
+  if (apenasDigitos(textoSemEspacos(corpoDaRequisicao.cpf)).length !== 11) {
+    return { mensagemDeErro: "CPF deve ter 11 dígitos" };
   }
 
-  // O formulário permite até três vínculos empregatícios.
-  const lista = Array.isArray(b.empregos) ? b.empregos : [];
-  const empregos = lista
-    .map((item: any) => ({
-      entidade: texto(item?.entidade),
-      rendimento: Number(item?.rendimento || 0),
+  const empregosInformados = Array.isArray(corpoDaRequisicao.empregos)
+    ? corpoDaRequisicao.empregos
+    : [];
+  const empregosPreenchidos = empregosInformados
+    .map((empregoInformado: any) => ({
+      entidade: textoSemEspacos(empregoInformado?.entidade),
+      rendimento: Number(empregoInformado?.rendimento || 0),
     }))
-    .filter((emprego: { entidade: string }) => emprego.entidade !== "");
+    .filter(
+      (emprego: { entidade: string }) => emprego.entidade !== "",
+    );
 
-  if (empregos.length > 3) {
+  if (empregosPreenchidos.length > 3) {
     return {
-      erro: "Um cliente pode ter no máximo 3 vínculos empregatícios",
+      mensagemDeErro: "Um cliente pode ter no máximo 3 vínculos empregatícios",
     };
   }
 
-  for (const emprego of empregos) {
+  for (const emprego of empregosPreenchidos) {
     if (isNaN(emprego.rendimento) || emprego.rendimento < 0) {
-      return { erro: "Rendimento inválido" };
+      return { mensagemDeErro: "Rendimento inválido" };
     }
   }
 
   return {
-    dados: {
-      nome: texto(b.nome),
-      cpf: texto(b.cpf),
-      rg: texto(b.rg),
-      endereco: texto(b.endereco),
-      profissao: texto(b.profissao),
-      empregos,
+    dadosValidados: {
+      nome: textoSemEspacos(corpoDaRequisicao.nome),
+      cpf: textoSemEspacos(corpoDaRequisicao.cpf),
+      rg: textoSemEspacos(corpoDaRequisicao.rg),
+      endereco: textoSemEspacos(corpoDaRequisicao.endereco),
+      profissao: textoSemEspacos(corpoDaRequisicao.profissao),
+      empregos: empregosPreenchidos,
     },
   };
 }
 
-// CPF é comparado somente com números para aceitar formatos com pontuação.
-async function cpfLivre(cpf: string, exceto?: string) {
-  const alvo = soDigitos(cpf);
-  const clientes = await Clientes.list();
+async function cpfDisponivel(cpf: string, idDoClienteIgnorado?: string) {
+  const cpfApenasComDigitos = apenasDigitos(cpf);
+  const todosOsClientes = await Clientes.list();
 
-  return !clientes.some(
+  return !todosOsClientes.some(
     (cliente) =>
-      cliente._id !== exceto && soDigitos(cliente.cpf) === alvo,
+      cliente._id !== idDoClienteIgnorado &&
+      apenasDigitos(cliente.cpf) === cpfApenasComDigitos,
   );
 }
 
-// Confere se o cliente da sessão é o dono do cadastro solicitado.
-const dono = (req: Request, id: string) =>
-  req.session.user?.perfil === "cliente" && req.session.user.refId === id;
+const usuarioLogadoEhODonoDoCadastro = (
+  requisicao: Request,
+  idDoCliente: string,
+) =>
+  requisicao.session.user?.perfil === "cliente" &&
+  requisicao.session.user.refId === idDoCliente;
 
-// Cadastro público de clientes. A conta é criada junto com o cadastro.
-r.post("/registro", async (req, res) => {
-  const { erro, dados } = ler(req.body);
+roteador.post("/registro", async (requisicao, resposta) => {
+  const { mensagemDeErro, dadosValidados } = validarDadosDoCliente(
+    requisicao.body,
+  );
 
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  const email = texto(req.body.email).toLowerCase();
-  const senha =
-    typeof req.body.senha === "string" ? req.body.senha : "";
+  const emailInformado = textoSemEspacos(requisicao.body.email).toLowerCase();
+  const senhaInformada =
+    typeof requisicao.body.senha === "string" ? requisicao.body.senha : "";
 
-  if (!emailValido(email)) {
-    return res.status(400).json({ erro: "E-mail inválido" });
+  if (!emailTemFormatoValido(emailInformado)) {
+    return resposta.status(400).json({ erro: "E-mail inválido" });
   }
 
-  if (senha.length < 6) {
-    return res
+  if (senhaInformada.length < 6) {
+    return resposta
       .status(400)
       .json({ erro: "Senha deve ter ao menos 6 caracteres" });
   }
 
-  if (!(await emailLivre(email))) {
-    return res.status(400).json({ erro: "E-mail já cadastrado" });
+  if (!(await emailLivre(emailInformado))) {
+    return resposta.status(400).json({ erro: "E-mail já cadastrado" });
   }
 
-  if (!(await cpfLivre(dados.cpf))) {
-    return res.status(400).json({ erro: "CPF já cadastrado" });
+  if (!(await cpfDisponivel(dadosValidados.cpf))) {
+    return resposta.status(400).json({ erro: "CPF já cadastrado" });
   }
 
-  const id = await Clientes.create(dados);
+  const idDoNovoCliente = await Clientes.create(dadosValidados);
 
-  await criarUsuario(email, senha, "cliente", id);
+  await criarUsuario(
+    emailInformado,
+    senhaInformada,
+    "cliente",
+    idDoNovoCliente,
+  );
 
-  res.status(201).json({ id });
+  resposta.status(201).json({ id: idDoNovoCliente });
 });
 
-// Agentes consultam todos os clientes; clientes consultam apenas o próprio cadastro.
-r.get("/clientes", logado, async (req, res) => {
-  const usuario = req.session.user!;
+roteador.get("/clientes", exigirLogin, async (requisicao, resposta) => {
+  const usuarioLogado = requisicao.session.user!;
 
-  if (usuario.perfil === "agente") {
-    return res.json(await Clientes.list());
+  if (usuarioLogado.perfil === "agente") {
+    return resposta.json(await Clientes.list());
   }
 
-  const cliente = await Clientes.get(usuario.refId);
+  const clienteLogado = await Clientes.get(usuarioLogado.refId);
 
-  res.json(cliente ? [cliente] : []);
+  resposta.json(clienteLogado ? [clienteLogado] : []);
 });
 
-// Busca um cadastro, permitindo o acesso somente ao próprio cliente.
-r.get("/clientes/:id", logado, async (req, res) => {
-  const id = String(req.params.id);
-  const cliente = await Clientes.get(id);
+roteador.get("/clientes/:id", exigirLogin, async (requisicao, resposta) => {
+  const idDoCliente = String(requisicao.params.id);
+  const clienteEncontrado = await Clientes.get(idDoCliente);
 
-  if (!cliente || !dono(req, id)) {
-    return res.status(403).json({ erro: "Acesso negado" });
+  if (
+    !clienteEncontrado ||
+    !usuarioLogadoEhODonoDoCadastro(requisicao, idDoCliente)
+  ) {
+    return resposta.status(403).json({ erro: "Acesso negado" });
   }
 
-  res.json(cliente);
+  resposta.json(clienteEncontrado);
 });
 
-// Atualiza os dados do cliente e o nome exibido na sessão atual.
-r.put("/clientes/:id", logado, async (req, res) => {
-  const id = String(req.params.id);
+roteador.put("/clientes/:id", exigirLogin, async (requisicao, resposta) => {
+  const idDoCliente = String(requisicao.params.id);
 
-  if (!dono(req, id)) {
-    return res.status(403).json({ erro: "Acesso negado" });
+  if (!usuarioLogadoEhODonoDoCadastro(requisicao, idDoCliente)) {
+    return resposta.status(403).json({ erro: "Acesso negado" });
   }
 
-  const { erro, dados } = ler(req.body);
+  const { mensagemDeErro, dadosValidados } = validarDadosDoCliente(
+    requisicao.body,
+  );
 
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  if (!(await cpfLivre(dados.cpf, id))) {
-    return res.status(400).json({ erro: "CPF já cadastrado" });
+  if (!(await cpfDisponivel(dadosValidados.cpf, idDoCliente))) {
+    return resposta.status(400).json({ erro: "CPF já cadastrado" });
   }
 
-  await Clientes.update(id, dados);
-  req.session.user!.nome = dados.nome;
-  res.json({ ok: true });
+  await Clientes.update(idDoCliente, dadosValidados);
+  requisicao.session.user!.nome = dadosValidados.nome;
+  resposta.json({ ok: true });
 });
 
-// Ao excluir a conta, também remove os pedidos e os registros ligados a eles.
-r.delete("/clientes/:id", logado, async (req, res) => {
-  const id = String(req.params.id);
+roteador.delete("/clientes/:id", exigirLogin, async (requisicao, resposta) => {
+  const idDoCliente = String(requisicao.params.id);
 
-  if (!dono(req, id)) {
-    return res.status(403).json({ erro: "Acesso negado" });
+  if (!usuarioLogadoEhODonoDoCadastro(requisicao, idDoCliente)) {
+    return resposta.status(403).json({ erro: "Acesso negado" });
   }
 
-  if ((await Automoveis.list({ proprietarioId: id })).length > 0) {
-    return res.status(409).json({
+  if ((await Automoveis.list({ proprietarioId: idDoCliente })).length > 0) {
+    return resposta.status(409).json({
       erro: "Não é possível excluir: o cliente é proprietário de automóveis",
     });
   }
 
-  const pedidos = await Pedidos.list({ clienteId: id });
+  const pedidosDoCliente = await Pedidos.list({ clienteId: idDoCliente });
 
-  for (const pedido of pedidos) {
-    const avaliacoes = await Avaliacoes.list({ pedidoId: pedido._id });
-    const contratos = await Contratos.list({ pedidoId: pedido._id });
+  for (const pedido of pedidosDoCliente) {
+    const avaliacoesDoPedido = await Avaliacoes.list({ pedidoId: pedido._id });
+    const contratosDoPedido = await Contratos.list({ pedidoId: pedido._id });
 
-    for (const avaliacao of avaliacoes) {
+    for (const avaliacao of avaliacoesDoPedido) {
       await Avaliacoes.remove(avaliacao._id);
     }
 
-    for (const contrato of contratos) {
+    for (const contrato of contratosDoPedido) {
       await Contratos.remove(contrato._id);
     }
 
     await Pedidos.remove(pedido._id);
   }
 
-  await Clientes.remove(id);
-  await removerUsuarioDe(id);
-  req.session.destroy(() => res.json({ ok: true }));
+  await Clientes.remove(idDoCliente);
+  await removerUsuarioDe(idDoCliente);
+  requisicao.session.destroy(() => resposta.json({ ok: true }));
 });
 
-export default r;
+export default roteador;

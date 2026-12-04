@@ -1,7 +1,6 @@
 import bcrypt from "bcryptjs";
-import { col } from "./mongo";
+import { criarColecao } from "./mongo";
 
-// Tipos usados para representar os dados salvos no MongoDB.
 export type Perfil = "cliente" | "agente";
 export type TipoAgente = "empresa" | "banco";
 export type Status =
@@ -82,42 +81,38 @@ export interface Contrato {
   situacao: string;
 }
 
-// Cada constante representa uma coleção do banco de dados.
-export const Usuarios = col<Usuario>("usuarios");
-export const Clientes = col<Cliente>("clientes");
-export const Agentes = col<Agente>("agentes");
-export const Automoveis = col<Automovel>("automoveis");
-export const Pedidos = col<Pedido>("pedidos");
-export const Avaliacoes = col<Avaliacao>("avaliacoes");
-export const Contratos = col<Contrato>("contratos");
+export const Usuarios = criarColecao<Usuario>("usuarios");
+export const Clientes = criarColecao<Cliente>("clientes");
+export const Agentes = criarColecao<Agente>("agentes");
+export const Automoveis = criarColecao<Automovel>("automoveis");
+export const Pedidos = criarColecao<Pedido>("pedidos");
+export const Avaliacoes = criarColecao<Avaliacao>("avaliacoes");
+export const Contratos = criarColecao<Contrato>("contratos");
 
-// Verifica se o e-mail já está sendo usado por outra conta.
 export async function emailLivre(email: string) {
-  const usuarios = await Usuarios.list({ email });
+  const usuariosComEsseEmail = await Usuarios.list({ email });
 
-  return usuarios.length === 0;
+  return usuariosComEsseEmail.length === 0;
 }
 
-// Cria uma conta. A senha é guardada como hash, nunca em texto puro.
 export async function criarUsuario(
   email: string,
-  senha: string,
+  senhaEmTextoPuro: string,
   perfil: Perfil,
   refId: string,
 ) {
   return Usuarios.create({
     email: email.toLowerCase().trim(),
-    senha: bcrypt.hashSync(senha, 10),
+    senha: bcrypt.hashSync(senhaEmTextoPuro, 10),
     perfil,
     refId,
   });
 }
 
-// Remove a conta de acesso ligada a um cliente ou agente excluído.
 export async function removerUsuarioDe(refId: string) {
-  const usuarios = await Usuarios.list({ refId });
+  const usuariosVinculados = await Usuarios.list({ refId });
 
-  for (const usuario of usuarios) {
-    await Usuarios.remove(usuario._id);
+  for (const usuarioVinculado of usuariosVinculados) {
+    await Usuarios.remove(usuarioVinculado._id);
   }
 }

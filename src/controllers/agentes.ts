@@ -10,149 +10,159 @@ import {
   emailLivre,
   removerUsuarioDe,
 } from "../models";
-import { logado, soAgente } from "../middleware";
-import { emailValido, texto } from "../validacao";
+import { exigirAgente, exigirLogin } from "../middleware";
+import { emailTemFormatoValido, textoSemEspacos } from "../validacao";
 
-const r = Router();
+const roteador = Router();
 
-// Todas as rotas de agentes exigem login e uma conta do tipo agente.
-r.use("/agentes", logado, soAgente);
+roteador.use("/agentes", exigirLogin, exigirAgente);
 
-// Confere os campos comuns do cadastro e da edição de um agente.
-function ler(b: any): { erro?: string; dados?: Omit<Agente, "_id"> } {
+function validarDadosDoAgente(corpoDaRequisicao: any): {
+  mensagemDeErro?: string;
+  dadosValidados?: Omit<Agente, "_id">;
+} {
   const camposObrigatorios = ["nome", "cnpj", "endereco"];
 
-  for (const campo of camposObrigatorios) {
-    if (!texto(b[campo])) {
-      return { erro: `Campo "${campo}" é obrigatório` };
+  for (const nomeDoCampo of camposObrigatorios) {
+    if (!textoSemEspacos(corpoDaRequisicao[nomeDoCampo])) {
+      return { mensagemDeErro: `Campo "${nomeDoCampo}" é obrigatório` };
     }
   }
 
-  if (b.tipo !== "empresa" && b.tipo !== "banco") {
-    return { erro: "Tipo deve ser empresa ou banco" };
+  if (
+    corpoDaRequisicao.tipo !== "empresa" &&
+    corpoDaRequisicao.tipo !== "banco"
+  ) {
+    return { mensagemDeErro: "Tipo deve ser empresa ou banco" };
   }
 
   return {
-    dados: {
-      nome: texto(b.nome),
-      cnpj: texto(b.cnpj),
-      endereco: texto(b.endereco),
-      tipo: b.tipo,
+    dadosValidados: {
+      nome: textoSemEspacos(corpoDaRequisicao.nome),
+      cnpj: textoSemEspacos(corpoDaRequisicao.cnpj),
+      endereco: textoSemEspacos(corpoDaRequisicao.endereco),
+      tipo: corpoDaRequisicao.tipo,
     },
   };
 }
 
-// Lista todos os agentes cadastrados.
-r.get("/agentes", async (_req, res) => {
-  res.json(await Agentes.list());
+roteador.get("/agentes", async (_requisicao, resposta) => {
+  resposta.json(await Agentes.list());
 });
 
-// Busca um agente pelo identificador.
-r.get("/agentes/:id", async (req, res) => {
-  const agente = await Agentes.get(String(req.params.id));
+roteador.get("/agentes/:id", async (requisicao, resposta) => {
+  const agenteEncontrado = await Agentes.get(String(requisicao.params.id));
 
-  if (!agente) {
-    return res.status(404).json({ erro: "Agente não encontrado" });
+  if (!agenteEncontrado) {
+    return resposta.status(404).json({ erro: "Agente não encontrado" });
   }
 
-  res.json(agente);
+  resposta.json(agenteEncontrado);
 });
 
-// Cadastra o agente e cria sua conta de acesso.
-r.post("/agentes", async (req, res) => {
-  const { erro, dados } = ler(req.body);
+roteador.post("/agentes", async (requisicao, resposta) => {
+  const { mensagemDeErro, dadosValidados } = validarDadosDoAgente(
+    requisicao.body,
+  );
 
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  const email = texto(req.body.email).toLowerCase();
-  const senha = typeof req.body.senha === "string" ? req.body.senha : "";
+  const emailInformado = textoSemEspacos(requisicao.body.email).toLowerCase();
+  const senhaInformada =
+    typeof requisicao.body.senha === "string" ? requisicao.body.senha : "";
 
-  if (!emailValido(email)) {
-    return res.status(400).json({ erro: "E-mail inválido" });
+  if (!emailTemFormatoValido(emailInformado)) {
+    return resposta.status(400).json({ erro: "E-mail inválido" });
   }
 
-  if (senha.length < 6) {
-    return res
+  if (senhaInformada.length < 6) {
+    return resposta
       .status(400)
       .json({ erro: "Senha deve ter ao menos 6 caracteres" });
   }
 
-  if (!(await emailLivre(email))) {
-    return res.status(400).json({ erro: "E-mail já cadastrado" });
+  if (!(await emailLivre(emailInformado))) {
+    return resposta.status(400).json({ erro: "E-mail já cadastrado" });
   }
 
-  const id = await Agentes.create(dados);
+  const idDoNovoAgente = await Agentes.create(dadosValidados);
 
-  await criarUsuario(email, senha, "agente", id);
+  await criarUsuario(emailInformado, senhaInformada, "agente", idDoNovoAgente);
 
-  res.status(201).json({ id });
+  resposta.status(201).json({ id: idDoNovoAgente });
 });
 
-// Atualiza os dados cadastrais, sem alterar o e-mail e a senha de acesso.
-r.put("/agentes/:id", async (req, res) => {
-  const { erro, dados } = ler(req.body);
+roteador.put("/agentes/:id", async (requisicao, resposta) => {
+  const { mensagemDeErro, dadosValidados } = validarDadosDoAgente(
+    requisicao.body,
+  );
 
-  if (erro || !dados) {
-    return res.status(400).json({ erro });
+  if (mensagemDeErro || !dadosValidados) {
+    return resposta.status(400).json({ erro: mensagemDeErro });
   }
 
-  const id = String(req.params.id);
-  const agente = await Agentes.get(id);
+  const idDoAgente = String(requisicao.params.id);
+  const agenteAtual = await Agentes.get(idDoAgente);
 
-  if (!agente) {
-    return res.status(404).json({ erro: "Agente não encontrado" });
+  if (!agenteAtual) {
+    return resposta.status(404).json({ erro: "Agente não encontrado" });
   }
 
-  // Um banco que já concedeu crédito não pode virar uma empresa.
   if (
-    agente.tipo === "banco" &&
-    dados.tipo !== "banco" &&
-    (await Contratos.list({ bancoId: id })).length > 0
+    agenteAtual.tipo === "banco" &&
+    dadosValidados.tipo !== "banco" &&
+    (await Contratos.list({ bancoId: idDoAgente })).length > 0
   ) {
-    return res.status(409).json({
+    return resposta.status(409).json({
       erro: "Este banco possui contratos de crédito e não pode mudar de tipo",
     });
   }
 
-  await Agentes.update(id, dados);
-  res.json({ ok: true });
+  await Agentes.update(idDoAgente, dadosValidados);
+  resposta.json({ ok: true });
 });
 
-// Exclui um agente somente quando ele não possui registros relacionados.
-r.delete("/agentes/:id", async (req, res) => {
-  const id = String(req.params.id);
+roteador.delete("/agentes/:id", async (requisicao, resposta) => {
+  const idDoAgente = String(requisicao.params.id);
 
-  if (id === req.session.user!.refId) {
-    return res.status(400).json({ erro: "Você não pode excluir a si mesmo" });
+  if (idDoAgente === requisicao.session.user!.refId) {
+    return resposta
+      .status(400)
+      .json({ erro: "Você não pode excluir a si mesmo" });
   }
 
-  if (!(await Agentes.get(id))) {
-    return res.status(404).json({ erro: "Agente não encontrado" });
+  if (!(await Agentes.get(idDoAgente))) {
+    return resposta.status(404).json({ erro: "Agente não encontrado" });
   }
 
-  const [carros, avaliacoes, contratos, pedidos] = await Promise.all([
-    Automoveis.list({ proprietarioId: id }),
-    Avaliacoes.list({ agenteId: id }),
-    Contratos.list({ bancoId: id }),
-    Pedidos.list({ agenteId: id }),
+  const [
+    automoveisDoAgente,
+    avaliacoesDoAgente,
+    contratosDoAgente,
+    pedidosDoAgente,
+  ] = await Promise.all([
+    Automoveis.list({ proprietarioId: idDoAgente }),
+    Avaliacoes.list({ agenteId: idDoAgente }),
+    Contratos.list({ bancoId: idDoAgente }),
+    Pedidos.list({ agenteId: idDoAgente }),
   ]);
 
   if (
-    carros.length > 0 ||
-    avaliacoes.length > 0 ||
-    contratos.length > 0 ||
-    pedidos.length > 0
+    automoveisDoAgente.length > 0 ||
+    avaliacoesDoAgente.length > 0 ||
+    contratosDoAgente.length > 0 ||
+    pedidosDoAgente.length > 0
   ) {
-    return res.status(409).json({
+    return resposta.status(409).json({
       erro: "Não é possível excluir: o agente possui automóveis, avaliações ou contratos vinculados",
     });
   }
 
-  await Agentes.remove(id);
-  await removerUsuarioDe(id);
-  res.json({ ok: true });
+  await Agentes.remove(idDoAgente);
+  await removerUsuarioDe(idDoAgente);
+  resposta.json({ ok: true });
 });
 
-export default r;
+export default roteador;

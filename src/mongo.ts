@@ -1,54 +1,63 @@
 import { randomUUID } from "crypto";
 import { Db, MongoClient } from "mongodb";
 
-// O endereço pode ser alterado pelo arquivo .env.
-const client = new MongoClient(
+const clienteMongo = new MongoClient(
   process.env.MONGO_URL ?? "mongodb://localhost:27017",
 );
 
-let db: Db;
+let bancoDeDados: Db;
 
-// Deve ser chamado antes de qualquer operação nas coleções.
-export async function init() {
-  await client.connect();
-  db = client.db(process.env.MONGO_DB ?? "locadora");
+export async function conectarAoBanco() {
+  await clienteMongo.connect();
+  bancoDeDados = clienteMongo.db(process.env.MONGO_DB ?? "locadora");
 }
 
-// Fecha a conexão com o banco de dados.
-export const fechar = () => client.close();
+export const fecharConexao = () => clienteMongo.close();
 
-/**
- * Cria um conjunto simples de operações para uma coleção.
- * Assim, os controllers podem listar, buscar, cadastrar, editar e excluir dados
- * sem repetir os comandos do MongoDB.
- */
-export function col<T extends { _id: string }>(nome: string) {
-  const colecao = () =>
-    db.collection<{ _id: string } & Record<string, unknown>>(nome);
+export function criarColecao<Documento extends { _id: string }>(
+  nomeDaColecao: string,
+) {
+  const obterColecaoMongo = () =>
+    bancoDeDados.collection<{ _id: string } & Record<string, unknown>>(
+      nomeDaColecao,
+    );
 
   return {
-    async list(filtro: object = {}): Promise<T[]> {
-      return (await colecao().find(filtro).toArray()) as unknown as T[];
+    async list(filtroDeBusca: object = {}): Promise<Documento[]> {
+      return (await obterColecaoMongo()
+        .find(filtroDeBusca)
+        .toArray()) as unknown as Documento[];
     },
 
-    async get(id: string): Promise<T | null> {
-      return (await colecao().findOne({ _id: id })) as unknown as T | null;
+    async get(idDoDocumento: string): Promise<Documento | null> {
+      return (await obterColecaoMongo().findOne({
+        _id: idDoDocumento,
+      })) as unknown as Documento | null;
     },
 
-    async create(documento: Omit<T, "_id">): Promise<string> {
-      const id = randomUUID();
+    async create(novoDocumento: Omit<Documento, "_id">): Promise<string> {
+      const idGerado = randomUUID();
 
-      await colecao().insertOne({ ...documento, _id: id });
+      await obterColecaoMongo().insertOne({
+        ...novoDocumento,
+        _id: idGerado,
+      });
 
-      return id;
+      return idGerado;
     },
 
-    async update(id: string, alteracoes: Partial<Omit<T, "_id">>) {
-      await colecao().updateOne({ _id: id }, { $set: alteracoes });
+    async update(
+      idDoDocumento: string,
+      camposAlterados: Partial<Omit<Documento, "_id">>,
+    ) {
+      await obterColecaoMongo().updateOne(
+        { _id: idDoDocumento },
+        { $set: camposAlterados },
+      );
     },
 
-    async remove(id: string) {
-      await colecao().deleteOne({ _id: id });
+    async remove(idDoDocumento: string) {
+      await obterColecaoMongo().deleteOne({ _id: idDoDocumento });
     },
   };
 }
