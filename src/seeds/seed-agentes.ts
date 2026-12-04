@@ -64,6 +64,7 @@ executarSeed("Agentes", async () => {
   let quantidadeDeAgentesCriados = 0;
 
   for (const agenteParaCadastrar of agentesParaCadastrar) {
+    // pula agentes que já existem
     const usuariosExistentes = await Usuarios.list({
       email: agenteParaCadastrar.email,
     });

@@ -52,6 +52,7 @@ executarSeed("Pedidos", async () => {
       statusDoPedido,
     ] = pedidosDeExemplo[indiceDoPedido];
     const clienteDoPedido = todosOsClientes[indiceDoCliente];
+    // acha o carro pela placa; se não achar, pela posição
     const automovelDoPedido =
       todosOsAutomoveis.find(
         (automovel) =>

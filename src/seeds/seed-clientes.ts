@@ -194,6 +194,7 @@ executarSeed("Clientes", async () => {
   ) {
     const [nome, cpf, rg, endereco, profissao, entidade, rendimento] =
       clientesParaCadastrar[indiceDoCliente];
+    // emails de cliente01 até cliente20
     const emailDeDemonstracao = `cliente${String(indiceDoCliente + 1).padStart(2, "0")}@demo.com`;
 
     if (

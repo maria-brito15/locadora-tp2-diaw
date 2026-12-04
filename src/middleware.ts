@@ -13,16 +13,19 @@ declare module "express-session" {
   }
 }
 
+// bloqueia a rota se não houver sessão
 export const exigirLogin: RequestHandler = (requisicao, resposta, proximo) => {
   if (requisicao.session.user) return proximo();
   resposta.status(401).json({ erro: "Faça login para continuar" });
 };
 
+// libera a rota só para agentes
 export const exigirAgente: RequestHandler = (requisicao, resposta, proximo) => {
   if (requisicao.session.user?.perfil === "agente") return proximo();
   resposta.status(403).json({ erro: "Acesso negado: apenas agentes" });
 };
 
+// libera a rota só para clientes
 export const exigirCliente: RequestHandler = (
   requisicao,
   resposta,
@@ -32,6 +35,7 @@ export const exigirCliente: RequestHandler = (
   resposta.status(403).json({ erro: "Acesso negado: apenas clientes" });
 };
 
+// responde erros que as rotas não trataram
 export const tratarErroGeral: ErrorRequestHandler = (
   erroOcorrido,
   _requisicao,

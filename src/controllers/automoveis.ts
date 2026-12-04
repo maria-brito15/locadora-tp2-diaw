@@ -7,6 +7,7 @@ const roteador = Router();
 
 roteador.use("/automoveis", exigirLogin);
 
+// opções do campo proprietário, no formato tipo:id
 async function listarOpcoesDeProprietarios() {
   const [todosOsClientes, todosOsAgentes] = await Promise.all([
     Clientes.list(),
@@ -178,6 +179,7 @@ roteador.delete(
       return resposta.status(404).json({ erro: "Automóvel não encontrado" });
     }
 
+    // não exclui automóvel que tem pedidos
     if ((await Pedidos.list({ automovelId: idDoAutomovel })).length > 0) {
       return resposta.status(409).json({
         erro: "Não é possível excluir: há pedidos de aluguel para este automóvel",

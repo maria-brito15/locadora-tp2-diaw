@@ -85,12 +85,14 @@ async function adicionarDadosRelacionadosAosContratos(
   });
 }
 
+// só banco pode conceder crédito
 async function buscarAgenteSeForBanco(idDoAgente: string) {
   const agenteEncontrado = await Agentes.get(idDoAgente);
 
   return agenteEncontrado?.tipo === "banco" ? agenteEncontrado : null;
 }
 
+// cliente vê só os contratos dos próprios pedidos
 roteador.get("/contratos", async (requisicao, resposta) => {
   const usuarioLogado = requisicao.session.user!;
   let contratosVisiveis = await Contratos.list();
@@ -172,6 +174,7 @@ roteador.post("/contratos", exigirAgente, async (requisicao, resposta) => {
   resposta.status(201).json({ id: idDoNovoContrato });
 });
 
+// só o banco concedente pode alterar
 roteador.put("/contratos/:id", exigirAgente, async (requisicao, resposta) => {
   const contratoEncontrado = await Contratos.get(String(requisicao.params.id));
 
@@ -197,6 +200,7 @@ roteador.put("/contratos/:id", exigirAgente, async (requisicao, resposta) => {
   resposta.json({ ok: true });
 });
 
+// só o banco concedente pode excluir
 roteador.delete(
   "/contratos/:id",
   exigirAgente,

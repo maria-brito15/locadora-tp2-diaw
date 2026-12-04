@@ -81,6 +81,7 @@ export interface Contrato {
   situacao: string;
 }
 
+// uma constante por coleção do banco
 export const Usuarios = criarColecao<Usuario>("usuarios");
 export const Clientes = criarColecao<Cliente>("clientes");
 export const Agentes = criarColecao<Agente>("agentes");
@@ -95,6 +96,7 @@ export async function emailLivre(email: string) {
   return usuariosComEsseEmail.length === 0;
 }
 
+// a senha é salva como hash
 export async function criarUsuario(
   email: string,
   senhaEmTextoPuro: string,

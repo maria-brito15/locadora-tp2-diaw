@@ -48,10 +48,12 @@ if (existsSync(pastaDoFrontendCompilado)) {
   );
 }
 
+// o handler de erro fica por último
 aplicacao.use(tratarErroGeral);
 
 const portaDoServidor = Number(process.env.PORT ?? 3000);
 
+// só sobe o servidor depois de conectar no mongo
 conectarAoBanco()
   .then(() =>
     aplicacao.listen(portaDoServidor, () =>

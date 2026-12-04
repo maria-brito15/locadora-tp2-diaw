@@ -74,6 +74,7 @@ executarSeed("Automóveis", async () => {
 
     if ((await Automoveis.list({ placa })).length) continue;
 
+    // distribui os donos em rodízio
     const proprietario =
       tipoDoProprietario === "empresa"
         ? empresas[indiceDoAutomovel % empresas.length]

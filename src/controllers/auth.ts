@@ -9,6 +9,7 @@ roteador.get("/me", (requisicao, resposta) => {
   resposta.json({ user: requisicao.session.user ?? null });
 });
 
+// confere as credenciais e guarda os dados básicos na sessão
 roteador.post("/login", async (requisicao, resposta) => {
   const emailInformado = textoSemEspacos(requisicao.body.email).toLowerCase();
   const senhaInformada =

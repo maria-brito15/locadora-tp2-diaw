@@ -7,6 +7,7 @@ const clienteMongo = new MongoClient(
 
 let bancoDeDados: Db;
 
+// chamar antes de usar qualquer coleção
 export async function conectarAoBanco() {
   await clienteMongo.connect();
   bancoDeDados = clienteMongo.db(process.env.MONGO_DB ?? "locadora");
@@ -14,6 +15,7 @@ export async function conectarAoBanco() {
 
 export const fecharConexao = () => clienteMongo.close();
 
+// operações básicas de uma coleção, usadas pelos controllers
 export function criarColecao<Documento extends { _id: string }>(
   nomeDaColecao: string,
 ) {

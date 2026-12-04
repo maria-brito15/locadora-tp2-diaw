@@ -11,6 +11,7 @@ import {
 async function popularBancoComDadosDeDemonstracao() {
   await conectarAoBanco();
 
+  // evita duplicar os dados de demonstração
   const usuariosDoBancoDemo = await Usuarios.list({ email: "banco@demo.com" });
 
   if (usuariosDoBancoDemo.length > 0) {

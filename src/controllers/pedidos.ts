@@ -63,6 +63,7 @@ async function adicionarDadosRelacionadosAosPedidos(pedidos: Pedido[]) {
     });
 }
 
+// confere se a data existe de verdade
 function dataExisteNoCalendario(dataNoFormatoAnoMesDia: string) {
   const dataConvertida = new Date(`${dataNoFormatoAnoMesDia}T00:00:00Z`);
 
@@ -114,6 +115,7 @@ async function buscarPedidoDoClienteLogado(requisicao: Request) {
   return pedidoEncontrado;
 }
 
+// cliente vê só os próprios pedidos
 roteador.get("/pedidos", async (requisicao, resposta) => {
   const usuarioLogado = requisicao.session.user!;
   let filtroDePedidos = {};
@@ -181,6 +183,7 @@ roteador.put("/pedidos/:id", exigirCliente, async (requisicao, resposta) => {
     return resposta.status(403).json({ erro: "Acesso negado" });
   }
 
+  // só edita enquanto está em análise
   if (pedidoDoCliente.status !== "Em análise") {
     return resposta
       .status(400)
@@ -228,6 +231,7 @@ roteador.post(
 
     await Pedidos.update(pedidoDoCliente._id, { status: "Cancelado" });
 
+    // cancelar também cancela o contrato de crédito
     const contratosDoPedido = await Contratos.list({
       pedidoId: pedidoDoCliente._id,
     });
@@ -240,6 +244,7 @@ roteador.post(
   },
 );
 
+// agente avalia; só banco pode conceder crédito
 roteador.post(
   "/pedidos/:id/avaliar",
   exigirAgente,
@@ -312,6 +317,7 @@ roteador.post(
   },
 );
 
+// só pedido aprovado entra em execução
 roteador.post(
   "/pedidos/:id/executar",
   exigirAgente,

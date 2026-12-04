@@ -15,6 +15,7 @@ import { emailTemFormatoValido, textoSemEspacos } from "../validacao";
 
 const roteador = Router();
 
+// todas as rotas exigem login de agente
 roteador.use("/agentes", exigirLogin, exigirAgente);
 
 function validarDadosDoAgente(corpoDaRequisicao: any): {
@@ -110,6 +111,7 @@ roteador.put("/agentes/:id", async (requisicao, resposta) => {
     return resposta.status(404).json({ erro: "Agente não encontrado" });
   }
 
+  // banco com contratos não pode virar empresa
   if (
     agenteAtual.tipo === "banco" &&
     dadosValidados.tipo !== "banco" &&
@@ -137,6 +139,7 @@ roteador.delete("/agentes/:id", async (requisicao, resposta) => {
     return resposta.status(404).json({ erro: "Agente não encontrado" });
   }
 
+  // só exclui se não houver vínculos
   const [
     automoveisDoAgente,
     avaliacoesDoAgente,

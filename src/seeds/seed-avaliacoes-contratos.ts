@@ -33,6 +33,7 @@ executarSeed("Avaliações e contratos", async () => {
       continue;
 
     const bancoDoPedido = bancos[proximoIndiceDeBanco++ % bancos.length];
+    // reprovado é avaliado por empresa, o resto por banco
     const agenteAvaliador =
       pedido.status === "Reprovado"
         ? empresas[proximoIndiceDeEmpresa++ % empresas.length]

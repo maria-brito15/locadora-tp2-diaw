@@ -35,6 +35,7 @@ function validarDadosDoCliente(corpoDaRequisicao: any): {
     return { mensagemDeErro: "CPF deve ter 11 dígitos" };
   }
 
+  // no máximo 3 vínculos empregatícios
   const empregosInformados = Array.isArray(corpoDaRequisicao.empregos)
     ? corpoDaRequisicao.empregos
     : [];
@@ -71,6 +72,7 @@ function validarDadosDoCliente(corpoDaRequisicao: any): {
   };
 }
 
+// compara só os números do cpf
 async function cpfDisponivel(cpf: string, idDoClienteIgnorado?: string) {
   const cpfApenasComDigitos = apenasDigitos(cpf);
   const todosOsClientes = await Clientes.list();
@@ -195,6 +197,7 @@ roteador.delete("/clientes/:id", exigirLogin, async (requisicao, resposta) => {
     });
   }
 
+  // apaga pedidos e registros ligados antes do cliente
   const pedidosDoCliente = await Pedidos.list({ clienteId: idDoCliente });
 
   for (const pedido of pedidosDoCliente) {

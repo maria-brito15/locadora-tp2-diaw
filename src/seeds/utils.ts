@@ -1,5 +1,6 @@
 import { conectarAoBanco, fecharConexao } from "../mongo";
 
+// abre e fecha a conexão em volta de cada seed
 export async function executarSeed(
   nomeDoSeed: string,
   acaoDoSeed: () => Promise<void>,
@@ -17,6 +18,7 @@ export async function executarSeed(
   }
 }
 
+// hoje mais n dias, no formato aaaa-mm-dd
 export function dataAtualDeslocadaEmDias(quantidadeDeDias: number) {
   const dataDeslocada = new Date();
 
