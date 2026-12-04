@@ -41,6 +41,7 @@ export default function AgenteForm() {
     };
   }, [idDoAgente]);
 
+  // props comuns de um input controlado
   const propriedadesDoCampo = (nomeDoCampo: keyof typeof dadosDoFormulario) => ({
     value: dadosDoFormulario[nomeDoCampo],
     onChange: (evento: React.ChangeEvent<HTMLInputElement>) =>
@@ -83,6 +84,7 @@ export default function AgenteForm() {
             <option value="banco">Banco</option>
           </select>
         </label>
+        {/* e-mail e senha só no cadastro */}
         {!idDoAgente && (
           <>
             <Campo

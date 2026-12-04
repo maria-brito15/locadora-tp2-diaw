@@ -29,6 +29,7 @@ export default function Pedidos() {
     carregarPedidos();
   }, [carregarPedidos]);
 
+  // chama a ação, com confirmação opcional
   const executarAcaoDoPedido = async (
     caminhoDaAcao: string,
     mensagemDeConfirmacao?: string,

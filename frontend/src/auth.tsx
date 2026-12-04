@@ -43,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsuarioLogado(respostaDaSessao.user);
   };
 
+  // descobre se já existe sessão ao abrir o app
   useEffect(() => {
     recarregarUsuarioLogado()
       .catch(() => setUsuarioLogado(null))
@@ -78,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// manda para o login ou para pedidos se faltar sessão ou perfil
 export function RotaProtegida({
   perfilExigido,
   children,

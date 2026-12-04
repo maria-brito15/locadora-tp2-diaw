@@ -20,6 +20,7 @@ export default function Clientes() {
       );
   }, []);
 
+  // o cliente só exclui a própria conta
   const excluirContaDoCliente = async (idDoCliente: string) => {
     if (!confirm("Excluir sua conta e pedidos?")) return;
     try {

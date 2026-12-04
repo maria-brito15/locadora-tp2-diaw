@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { Cliente, Emprego } from "../types";
 
+// vínculo em branco para os campos não preenchidos
 const criarEmpregoVazio = (): Emprego => ({ entidade: "", rendimento: "" });
 
 export default function ClienteForm() {
@@ -43,6 +44,7 @@ export default function ClienteForm() {
 
         const empregosDoCliente = [...clienteCarregado.empregos];
 
+        // completa até 3 vínculos
         while (empregosDoCliente.length < 3) {
           empregosDoCliente.push(criarEmpregoVazio());
         }
@@ -67,6 +69,7 @@ export default function ClienteForm() {
       }),
   });
 
+  // altera só o vínculo da posição informada
   const atualizarCampoDoEmprego = (
     posicaoDoEmprego: number,
     nomeDoCampo: keyof Emprego,

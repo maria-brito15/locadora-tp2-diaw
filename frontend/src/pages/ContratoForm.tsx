@@ -17,6 +17,7 @@ export default function ContratoForm() {
   const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
+    // edição carrega o contrato; cadastro lista pedidos aprovados sem contrato
     if (idDoContrato)
       api
         .get<ContratoCredito>(`/contratos/${idDoContrato}`)

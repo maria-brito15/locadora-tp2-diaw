@@ -21,6 +21,7 @@ export default function AutomovelForm() {
   const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
+    // evita atualizar estado depois de desmontar
     let componenteMontado = true;
 
     api

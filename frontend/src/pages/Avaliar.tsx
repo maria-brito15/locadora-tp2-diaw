@@ -83,6 +83,7 @@ export default function Avaliar() {
             required
           />
         </label>
+        {/* só banco pode conceder crédito */}
         {usuarioLogado?.tipoAgente === "banco" && (
           <>
             <h4>Contrato de crédito (opcional, apenas se aprovado)</h4>

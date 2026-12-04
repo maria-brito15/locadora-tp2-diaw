@@ -1,5 +1,6 @@
 import { InputHTMLAttributes, ReactNode } from "react";
 
+// input com rótulo
 export function Campo({
   rotulo,
   ...propriedadesDoInput
@@ -16,6 +17,7 @@ export function Erro({ mensagemDeErro }: { mensagemDeErro: string | null }) {
   return mensagemDeErro ? <p className="erro">{mensagemDeErro}</p> : null;
 }
 
+// evita recarregar a página ao enviar
 export function Formulario({
   aoEnviar,
   children,

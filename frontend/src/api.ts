@@ -1,3 +1,4 @@
+// toda chamada passa por aqui; resposta com erro vira exception
 async function requisicaoParaApi<TipoDaResposta>(
   metodoHttp: string,
   caminhoDaRota: string,

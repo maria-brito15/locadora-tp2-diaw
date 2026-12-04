@@ -14,6 +14,7 @@ import Avaliar from "./pages/Avaliar";
 import Contratos from "./pages/Contratos";
 import ContratoForm from "./pages/ContratoForm";
 
+// decide entre pedidos e login
 function RedirecionamentoInicial() {
   const { usuarioLogado, carregandoSessao } = useAuth();
 
