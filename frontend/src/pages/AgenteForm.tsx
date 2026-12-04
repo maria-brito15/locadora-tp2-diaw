@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { Agente } from "../types";
 
 export default function AgenteForm() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [f, setF] = useState({
+  const { id: idDoAgente } = useParams();
+  const navegarPara = useNavigate();
+  const [dadosDoFormulario, setDadosDoFormulario] = useState({
     nome: "",
     cnpj: "",
     endereco: "",
@@ -15,69 +15,86 @@ export default function AgenteForm() {
     email: "",
     senha: "",
   });
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!idDoAgente) return;
 
-    let ativo = true;
+    let componenteMontado = true;
 
     api
-      .get<Agente>(`/agentes/${id}`)
-      .then((a) => ativo && setF((x) => ({ ...x, ...a })))
-      .catch((e) => setErro(mensagem(e)));
+      .get<Agente>(`/agentes/${idDoAgente}`)
+      .then(
+        (agenteCarregado) =>
+          componenteMontado &&
+          setDadosDoFormulario((dadosAnteriores) => ({
+            ...dadosAnteriores,
+            ...agenteCarregado,
+          })),
+      )
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
 
     return () => {
-      ativo = false;
+      componenteMontado = false;
     };
-  }, [id]);
+  }, [idDoAgente]);
 
-  const campo = (k: keyof typeof f) => ({
-    value: f[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setF({ ...f, [k]: e.target.value }),
+  const propriedadesDoCampo = (nomeDoCampo: keyof typeof dadosDoFormulario) => ({
+    value: dadosDoFormulario[nomeDoCampo],
+    onChange: (evento: React.ChangeEvent<HTMLInputElement>) =>
+      setDadosDoFormulario({
+        ...dadosDoFormulario,
+        [nomeDoCampo]: evento.target.value,
+      }),
   });
 
-  const enviar = async () => {
+  const enviarFormulario = async () => {
     try {
-      if (id) await api.put(`/agentes/${id}`, f);
-      else await api.post("/agentes", f);
-      navigate("/agentes");
-    } catch (e) {
-      setErro(mensagem(e));
+      if (idDoAgente) await api.put(`/agentes/${idDoAgente}`, dadosDoFormulario);
+      else await api.post("/agentes", dadosDoFormulario);
+      navegarPara("/agentes");
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
-      <h2>{id ? "Editar agente" : "Novo agente"}</h2>
-      <Erro texto={erro} />
-      <Formulario onSubmit={enviar}>
-        <Campo rotulo="Nome" {...campo("nome")} required />
-        <Campo rotulo="CNPJ" {...campo("cnpj")} required />
-        <Campo rotulo="Endereço" {...campo("endereco")} required />
+      <h2>{idDoAgente ? "Editar agente" : "Novo agente"}</h2>
+      <Erro mensagemDeErro={mensagemDeErro} />
+      <Formulario aoEnviar={enviarFormulario}>
+        <Campo rotulo="Nome" {...propriedadesDoCampo("nome")} required />
+        <Campo rotulo="CNPJ" {...propriedadesDoCampo("cnpj")} required />
+        <Campo rotulo="Endereço" {...propriedadesDoCampo("endereco")} required />
         <label>
           Tipo
           <select
-            value={f.tipo}
-            onChange={(e) => setF({ ...f, tipo: e.target.value })}
+            value={dadosDoFormulario.tipo}
+            onChange={(evento) =>
+              setDadosDoFormulario({
+                ...dadosDoFormulario,
+                tipo: evento.target.value,
+              })
+            }
           >
             <option value="empresa">Empresa</option>
             <option value="banco">Banco</option>
           </select>
         </label>
-        {!id && (
+        {!idDoAgente && (
           <>
             <Campo
               rotulo="E-mail (login)"
               type="email"
-              {...campo("email")}
+              {...propriedadesDoCampo("email")}
               required
             />
             <Campo
               rotulo="Senha (mín. 6)"
               type="password"
-              {...campo("senha")}
+              {...propriedadesDoCampo("senha")}
               required
             />
           </>

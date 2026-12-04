@@ -7,78 +7,89 @@ import {
 } from "react";
 import { Navigate } from "react-router-dom";
 import { api } from "./api";
-import { Perfil, User } from "./types";
+import { Perfil, UsuarioLogado } from "./types";
 
-interface AuthCtx {
-  user: User | null;
-  carregando: boolean;
-  entrar: (email: string, senha: string) => Promise<void>;
-  sair: () => Promise<void>;
-  recarregar: () => Promise<void>;
+interface ContextoDeAutenticacao {
+  usuarioLogado: UsuarioLogado | null;
+  carregandoSessao: boolean;
+  fazerLogin: (email: string, senha: string) => Promise<void>;
+  fazerLogout: () => Promise<void>;
+  recarregarUsuarioLogado: () => Promise<void>;
 }
 
-// O contexto começa vazio e recebe os dados quando o AuthProvider é carregado.
-const Ctx = createContext<AuthCtx | null>(null);
+const ContextoAutenticacao = createContext<ContextoDeAutenticacao | null>(null);
 
 export function useAuth() {
-  const contexto = useContext(Ctx);
+  const contextoAtual = useContext(ContextoAutenticacao);
 
-  if (!contexto) {
+  if (!contextoAtual) {
     throw new Error("useAuth deve ser usado dentro de AuthProvider");
   }
 
-  return contexto;
+  return contextoAtual;
 }
 
-// Mantém os dados do usuário disponíveis para todas as páginas.
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [carregando, setCarregando] = useState(true);
+  const [usuarioLogado, setUsuarioLogado] = useState<UsuarioLogado | null>(
+    null,
+  );
+  const [carregandoSessao, setCarregandoSessao] = useState(true);
 
-  // Consulta a sessão atual. Isso permite manter o login ao atualizar a página.
-  const recarregar = async () => {
-    const resposta = await api.get<{ user: User | null }>("/me");
+  const recarregarUsuarioLogado = async () => {
+    const respostaDaSessao = await api.get<{ user: UsuarioLogado | null }>(
+      "/me",
+    );
 
-    setUser(resposta.user);
+    setUsuarioLogado(respostaDaSessao.user);
   };
 
   useEffect(() => {
-    recarregar()
-      .catch(() => setUser(null))
-      .finally(() => setCarregando(false));
+    recarregarUsuarioLogado()
+      .catch(() => setUsuarioLogado(null))
+      .finally(() => setCarregandoSessao(false));
   }, []);
 
-  const entrar = async (email: string, senha: string) => {
-    const resposta = await api.post<{ user: User }>("/login", { email, senha });
+  const fazerLogin = async (email: string, senha: string) => {
+    const respostaDoLogin = await api.post<{ user: UsuarioLogado }>("/login", {
+      email,
+      senha,
+    });
 
-    setUser(resposta.user);
+    setUsuarioLogado(respostaDoLogin.user);
   };
 
-  const sair = async () => {
+  const fazerLogout = async () => {
     await api.post("/logout");
-    setUser(null);
+    setUsuarioLogado(null);
   };
 
   return (
-    <Ctx.Provider value={{ user, carregando, entrar, sair, recarregar }}>
+    <ContextoAutenticacao.Provider
+      value={{
+        usuarioLogado,
+        carregandoSessao,
+        fazerLogin,
+        fazerLogout,
+        recarregarUsuarioLogado,
+      }}
+    >
       {children}
-    </Ctx.Provider>
+    </ContextoAutenticacao.Provider>
   );
 }
 
-// Impede que páginas sejam abertas sem login ou com um perfil diferente.
-export function Protegida({
-  perfil,
+export function RotaProtegida({
+  perfilExigido,
   children,
 }: {
-  perfil?: Perfil;
+  perfilExigido?: Perfil;
   children: ReactNode;
 }) {
-  const { user, carregando } = useAuth();
+  const { usuarioLogado, carregandoSessao } = useAuth();
 
-  if (carregando) return <p>Carregando...</p>;
-  if (!user) return <Navigate to="/login" replace />;
-  if (perfil && user.perfil !== perfil) {
+  if (carregandoSessao) return <p>Carregando...</p>;
+  if (!usuarioLogado) return <Navigate to="/login" replace />;
+  if (perfilExigido && usuarioLogado.perfil !== perfilExigido) {
     return <Navigate to="/pedidos" replace />;
   }
 

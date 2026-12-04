@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { useAuth } from "../auth";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { Cliente, Emprego } from "../types";
 
-// Cria um vínculo vazio para os campos ainda não preenchidos.
-const novoEmprego = (): Emprego => ({ entidade: "", rendimento: "" });
+const criarEmpregoVazio = (): Emprego => ({ entidade: "", rendimento: "" });
 
 export default function ClienteForm() {
-  const { id } = useParams();
-  const { recarregar } = useAuth();
-  const navigate = useNavigate();
-  const [f, setF] = useState({
+  const { id: idDoCliente } = useParams();
+  const { recarregarUsuarioLogado } = useAuth();
+  const navegarPara = useNavigate();
+  const [dadosDoFormulario, setDadosDoFormulario] = useState({
     nome: "",
     cpf: "",
     rg: "",
@@ -22,103 +21,139 @@ export default function ClienteForm() {
     senha: "",
   });
   const [empregos, setEmpregos] = useState<Emprego[]>([
-    novoEmprego(),
-    novoEmprego(),
-    novoEmprego(),
+    criarEmpregoVazio(),
+    criarEmpregoVazio(),
+    criarEmpregoVazio(),
   ]);
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!idDoCliente) return;
 
-    let ativo = true;
+    let componenteMontado = true;
 
     api
-      .get<Cliente>(`/clientes/${id}`)
-      .then((c) => {
-        if (!ativo) return;
-        setF((x) => ({ ...x, ...c }));
+      .get<Cliente>(`/clientes/${idDoCliente}`)
+      .then((clienteCarregado) => {
+        if (!componenteMontado) return;
+        setDadosDoFormulario((dadosAnteriores) => ({
+          ...dadosAnteriores,
+          ...clienteCarregado,
+        }));
 
-        const lista = [...c.empregos];
+        const empregosDoCliente = [...clienteCarregado.empregos];
 
-        while (lista.length < 3) {
-          lista.push(novoEmprego());
+        while (empregosDoCliente.length < 3) {
+          empregosDoCliente.push(criarEmpregoVazio());
         }
 
-        setEmpregos(lista.slice(0, 3));
+        setEmpregos(empregosDoCliente.slice(0, 3));
       })
-      .catch((e) => setErro(mensagem(e)));
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
 
     return () => {
-      ativo = false;
+      componenteMontado = false;
     };
-  }, [id]);
+  }, [idDoCliente]);
 
-  // Reaproveita a mesma lógica para atualizar os campos simples do formulário.
-  const campo = (k: keyof typeof f) => ({
-    value: f[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setF({ ...f, [k]: e.target.value }),
+  const propriedadesDoCampo = (nomeDoCampo: keyof typeof dadosDoFormulario) => ({
+    value: dadosDoFormulario[nomeDoCampo],
+    onChange: (evento: React.ChangeEvent<HTMLInputElement>) =>
+      setDadosDoFormulario({
+        ...dadosDoFormulario,
+        [nomeDoCampo]: evento.target.value,
+      }),
   });
-  // Atualiza somente o campo do vínculo empregatício que foi alterado.
-  const emprego = (i: number, k: keyof Emprego, v: string) =>
-    setEmpregos(empregos.map((e, j) => (j === i ? { ...e, [k]: v } : e)));
 
-  const enviar = async () => {
+  const atualizarCampoDoEmprego = (
+    posicaoDoEmprego: number,
+    nomeDoCampo: keyof Emprego,
+    novoValor: string,
+  ) =>
+    setEmpregos(
+      empregos.map((emprego, posicaoAtual) =>
+        posicaoAtual === posicaoDoEmprego
+          ? { ...emprego, [nomeDoCampo]: novoValor }
+          : emprego,
+      ),
+    );
+
+  const enviarFormulario = async () => {
     try {
-      if (id) {
-        await api.put(`/clientes/${id}`, { ...f, empregos });
-        await recarregar();
-        navigate("/clientes");
+      if (idDoCliente) {
+        await api.put(`/clientes/${idDoCliente}`, {
+          ...dadosDoFormulario,
+          empregos,
+        });
+        await recarregarUsuarioLogado();
+        navegarPara("/clientes");
       } else {
-        await api.post("/registro", { ...f, empregos });
-        navigate("/login");
+        await api.post("/registro", { ...dadosDoFormulario, empregos });
+        navegarPara("/login");
       }
-    } catch (e) {
-      setErro(mensagem(e));
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
-      <h2>{id ? "Editar cliente" : "Cadastro de cliente"}</h2>
-      <Erro texto={erro} />
-      <Formulario onSubmit={enviar}>
-        <Campo rotulo="Nome" {...campo("nome")} required />
-        <Campo rotulo="CPF" {...campo("cpf")} required />
-        <Campo rotulo="RG" {...campo("rg")} required />
-        <Campo rotulo="Endereço" {...campo("endereco")} required />
-        <Campo rotulo="Profissão" {...campo("profissao")} required />
+      <h2>{idDoCliente ? "Editar cliente" : "Cadastro de cliente"}</h2>
+      <Erro mensagemDeErro={mensagemDeErro} />
+      <Formulario aoEnviar={enviarFormulario}>
+        <Campo rotulo="Nome" {...propriedadesDoCampo("nome")} required />
+        <Campo rotulo="CPF" {...propriedadesDoCampo("cpf")} required />
+        <Campo rotulo="RG" {...propriedadesDoCampo("rg")} required />
+        <Campo rotulo="Endereço" {...propriedadesDoCampo("endereco")} required />
+        <Campo
+          rotulo="Profissão"
+          {...propriedadesDoCampo("profissao")}
+          required
+        />
         <h4>Vínculos empregatícios (máx. 3)</h4>
-        {empregos.map((e, i) => (
-          <div key={i}>
+        {empregos.map((emprego, posicaoDoEmprego) => (
+          <div key={posicaoDoEmprego}>
             <Campo
-              rotulo={`Entidade empregadora ${i + 1}`}
-              value={e.entidade}
-              onChange={(ev) => emprego(i, "entidade", ev.target.value)}
+              rotulo={`Entidade empregadora ${posicaoDoEmprego + 1}`}
+              value={emprego.entidade}
+              onChange={(evento) =>
+                atualizarCampoDoEmprego(
+                  posicaoDoEmprego,
+                  "entidade",
+                  evento.target.value,
+                )
+              }
             />
             <Campo
               rotulo="Rendimento (R$)"
               type="number"
               step="0.01"
               min="0"
-              value={e.rendimento}
-              onChange={(ev) => emprego(i, "rendimento", ev.target.value)}
+              value={emprego.rendimento}
+              onChange={(evento) =>
+                atualizarCampoDoEmprego(
+                  posicaoDoEmprego,
+                  "rendimento",
+                  evento.target.value,
+                )
+              }
             />
           </div>
         ))}
-        {!id && (
+        {!idDoCliente && (
           <>
             <Campo
               rotulo="E-mail (login)"
               type="email"
-              {...campo("email")}
+              {...propriedadesDoCampo("email")}
               required
             />
             <Campo
               rotulo="Senha (mín. 6)"
               type="password"
-              {...campo("senha")}
+              {...propriedadesDoCampo("senha")}
               required
             />
           </>

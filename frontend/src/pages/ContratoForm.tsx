@@ -1,76 +1,87 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { ContratoCredito, Pedido } from "../types";
 
 export default function ContratoForm() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [pedidos, setPedidos] = useState<Pedido[]>([]);
-  const [f, setF] = useState({
+  const { id: idDoContrato } = useParams();
+  const navegarPara = useNavigate();
+  const [pedidosElegiveis, setPedidosElegiveis] = useState<Pedido[]>([]);
+  const [dadosDoFormulario, setDadosDoFormulario] = useState({
     pedidoId: "",
     valor: "",
     prazo: "",
     situacao: "Concedido",
   });
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
-    if (id)
+    if (idDoContrato)
       api
-        .get<ContratoCredito>(`/contratos/${id}`)
-        .then((c) =>
-          setF({
-            pedidoId: c.pedidoId,
-            valor: String(c.valor),
-            prazo: String(c.prazo),
-            situacao: c.situacao,
+        .get<ContratoCredito>(`/contratos/${idDoContrato}`)
+        .then((contratoCarregado) =>
+          setDadosDoFormulario({
+            pedidoId: contratoCarregado.pedidoId,
+            valor: String(contratoCarregado.valor),
+            prazo: String(contratoCarregado.prazo),
+            situacao: contratoCarregado.situacao,
           }),
         )
-        .catch((e) => setErro(mensagem(e)));
+        .catch((erroCapturado) =>
+          setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+        );
     else
       api
         .get<Pedido[]>("/pedidos")
-        .then((ps) =>
-          setPedidos(
-            ps.filter(
-              (p) =>
-                ["Aprovado", "Contrato em execução"].includes(p.status) &&
-                !p.contrato,
+        .then((todosOsPedidos) =>
+          setPedidosElegiveis(
+            todosOsPedidos.filter(
+              (pedido) =>
+                ["Aprovado", "Contrato em execução"].includes(pedido.status) &&
+                !pedido.contrato,
             ),
           ),
         )
-        .catch((e) => setErro(mensagem(e)));
-  }, [id]);
+        .catch((erroCapturado) =>
+          setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+        );
+  }, [idDoContrato]);
 
-  const enviar = async () => {
+  const enviarFormulario = async () => {
     try {
-      if (id) await api.put(`/contratos/${id}`, f);
-      else await api.post("/contratos", f);
-      navigate("/contratos");
-    } catch (e) {
-      setErro(mensagem(e));
+      if (idDoContrato)
+        await api.put(`/contratos/${idDoContrato}`, dadosDoFormulario);
+      else await api.post("/contratos", dadosDoFormulario);
+      navegarPara("/contratos");
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
-      <h2>{id ? "Editar contrato" : "Novo contrato de crédito"}</h2>
-      <Erro texto={erro} />
-      <Formulario onSubmit={enviar}>
-        {!id && (
+      <h2>{idDoContrato ? "Editar contrato" : "Novo contrato de crédito"}</h2>
+      <Erro mensagemDeErro={mensagemDeErro} />
+      <Formulario aoEnviar={enviarFormulario}>
+        {!idDoContrato && (
           <label>
             Pedido aprovado
             <select
-              value={f.pedidoId}
-              onChange={(e) => setF({ ...f, pedidoId: e.target.value })}
+              value={dadosDoFormulario.pedidoId}
+              onChange={(evento) =>
+                setDadosDoFormulario({
+                  ...dadosDoFormulario,
+                  pedidoId: evento.target.value,
+                })
+              }
               required
             >
               <option value="">Selecione...</option>
-              {pedidos.map((p) => (
-                <option key={p._id} value={p._id}>
-                  {p.clienteNome} — {p.carro} ({p.inicio} a {p.fim})
+              {pedidosElegiveis.map((pedido) => (
+                <option key={pedido._id} value={pedido._id}>
+                  {pedido.clienteNome} — {pedido.carro} ({pedido.inicio} a{" "}
+                  {pedido.fim})
                 </option>
               ))}
             </select>
@@ -81,22 +92,37 @@ export default function ContratoForm() {
           type="number"
           step="0.01"
           min="0.01"
-          value={f.valor}
-          onChange={(e) => setF({ ...f, valor: e.target.value })}
+          value={dadosDoFormulario.valor}
+          onChange={(evento) =>
+            setDadosDoFormulario({
+              ...dadosDoFormulario,
+              valor: evento.target.value,
+            })
+          }
           required
         />
         <Campo
           rotulo="Prazo (meses)"
           type="number"
           min="1"
-          value={f.prazo}
-          onChange={(e) => setF({ ...f, prazo: e.target.value })}
+          value={dadosDoFormulario.prazo}
+          onChange={(evento) =>
+            setDadosDoFormulario({
+              ...dadosDoFormulario,
+              prazo: evento.target.value,
+            })
+          }
           required
         />
         <Campo
           rotulo="Situação do crédito"
-          value={f.situacao}
-          onChange={(e) => setF({ ...f, situacao: e.target.value })}
+          value={dadosDoFormulario.situacao}
+          onChange={(evento) =>
+            setDadosDoFormulario({
+              ...dadosDoFormulario,
+              situacao: evento.target.value,
+            })
+          }
           required
         />
         <button>Salvar</button>

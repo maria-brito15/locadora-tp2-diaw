@@ -1,34 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { Erro } from "../components/Campo";
 import { Agente } from "../types";
 
 export default function Agentes() {
   const [agentes, setAgentes] = useState<Agente[]>([]);
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
-  const carregar = useCallback(
+  const carregarAgentes = useCallback(
     () =>
       api
         .get<Agente[]>("/agentes")
         .then(setAgentes)
-        .catch((e) => setErro(mensagem(e))),
+        .catch((erroCapturado) =>
+          setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+        ),
     [],
   );
 
   useEffect(() => {
-    carregar();
-  }, [carregar]);
+    carregarAgentes();
+  }, [carregarAgentes]);
 
-  const excluir = async (id: string) => {
+  const excluirAgente = async (idDoAgente: string) => {
     if (!confirm("Excluir?")) return;
     try {
-      await api.del(`/agentes/${id}`);
-      setErro(null);
-      await carregar();
-    } catch (e) {
-      setErro(mensagem(e));
+      await api.del(`/agentes/${idDoAgente}`);
+      setMensagemDeErro(null);
+      await carregarAgentes();
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
@@ -38,7 +40,7 @@ export default function Agentes() {
       <p>
         <Link to="/agentes/novo">+ Novo agente</Link>
       </p>
-      <Erro texto={erro} />
+      <Erro mensagemDeErro={mensagemDeErro} />
       <div className="tabela">
         <table>
           <thead>
@@ -51,15 +53,18 @@ export default function Agentes() {
             </tr>
           </thead>
           <tbody>
-            {agentes.map((a) => (
-              <tr key={a._id}>
-                <td>{a.nome}</td>
-                <td>{a.cnpj}</td>
-                <td>{a.endereco}</td>
-                <td>{a.tipo}</td>
+            {agentes.map((agente) => (
+              <tr key={agente._id}>
+                <td>{agente.nome}</td>
+                <td>{agente.cnpj}</td>
+                <td>{agente.endereco}</td>
+                <td>{agente.tipo}</td>
                 <td className="acoes">
-                  <Link to={`/agentes/${a._id}/editar`}>Editar</Link>
-                  <button className="perigo" onClick={() => excluir(a._id)}>
+                  <Link to={`/agentes/${agente._id}/editar`}>Editar</Link>
+                  <button
+                    className="perigo"
+                    onClick={() => excluirAgente(agente._id)}
+                  >
                     Excluir
                   </button>
                 </td>

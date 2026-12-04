@@ -2,12 +2,12 @@ import { Link, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 
 export default function Layout() {
-  const { user, sair } = useAuth();
-  const navigate = useNavigate();
+  const { usuarioLogado, fazerLogout } = useAuth();
+  const navegarPara = useNavigate();
 
-  const logout = async () => {
-    await sair();
-    navigate("/login");
+  const sairDaConta = async () => {
+    await fazerLogout();
+    navegarPara("/login");
   };
 
   return (
@@ -16,15 +16,17 @@ export default function Layout() {
         <div className="topo-in">
           <span className="marca">Locadora</span>
           <nav>
-            {user ? (
+            {usuarioLogado ? (
               <>
                 <Link to="/pedidos">Pedidos</Link>
                 <Link to="/automoveis">Automóveis</Link>
                 <Link to="/clientes">Clientes</Link>
                 <Link to="/contratos">Contratos</Link>
-                {user.perfil === "agente" && <Link to="/agentes">Agentes</Link>}
-                <button className="link" onClick={logout}>
-                  Sair ({user.nome} · {user.perfil})
+                {usuarioLogado.perfil === "agente" && (
+                  <Link to="/agentes">Agentes</Link>
+                )}
+                <button className="link" onClick={sairDaConta}>
+                  Sair ({usuarioLogado.nome} · {usuarioLogado.perfil})
                 </button>
               </>
             ) : (

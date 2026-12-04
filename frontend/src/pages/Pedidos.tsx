@@ -1,63 +1,71 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { useAuth } from "../auth";
 import { Erro } from "../components/Campo";
 import { Pedido } from "../types";
 
 export default function Pedidos() {
-  const { user } = useAuth();
-  const cliente = user?.perfil === "cliente";
+  const { usuarioLogado } = useAuth();
+  const usuarioEhCliente = usuarioLogado?.perfil === "cliente";
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
-  const [filtro, setFiltro] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
+  const [filtroDeStatus, setFiltroDeStatus] = useState("");
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
-  const carregar = useCallback(
+  const carregarPedidos = useCallback(
     () =>
       api
         .get<Pedido[]>(
-          `/pedidos${filtro ? `?status=${encodeURIComponent(filtro)}` : ""}`,
+          `/pedidos${filtroDeStatus ? `?status=${encodeURIComponent(filtroDeStatus)}` : ""}`,
         )
         .then(setPedidos)
-        .catch((e) => setErro(mensagem(e))),
-    [filtro],
+        .catch((erroCapturado) =>
+          setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+        ),
+    [filtroDeStatus],
   );
 
   useEffect(() => {
-    carregar();
-  }, [carregar]);
+    carregarPedidos();
+  }, [carregarPedidos]);
 
-  const acao = async (url: string, confirmacao?: string) => {
-    if (confirmacao && !confirm(confirmacao)) return;
+  const executarAcaoDoPedido = async (
+    caminhoDaAcao: string,
+    mensagemDeConfirmacao?: string,
+  ) => {
+    if (mensagemDeConfirmacao && !confirm(mensagemDeConfirmacao)) return;
     try {
-      await api.post(url);
-      setErro(null);
-      await carregar();
-    } catch (e) {
-      setErro(mensagem(e));
+      await api.post(caminhoDaAcao);
+      setMensagemDeErro(null);
+      await carregarPedidos();
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
       <h2>Pedidos de aluguel</h2>
-      {cliente ? (
+      {usuarioEhCliente ? (
         <p>
           <Link to="/pedidos/novo">+ Novo pedido</Link>
         </p>
       ) : (
         <p>
           Filtrar:{" "}
-          <button className="link" onClick={() => setFiltro("")}>
+          <button className="link" onClick={() => setFiltroDeStatus("")}>
             Todos
           </button>{" "}
           |{" "}
-          <button className="link" onClick={() => setFiltro("Em análise")}>
+          <button
+            className="link"
+            onClick={() => setFiltroDeStatus("Em análise")}
+          >
             Em análise
           </button>
         </p>
       )}
-      <Erro texto={erro} />
+      <Erro mensagemDeErro={mensagemDeErro} />
       <div className="tabela">
         <table>
           <thead>
@@ -72,45 +80,45 @@ export default function Pedidos() {
             </tr>
           </thead>
           <tbody>
-            {pedidos.map((p) => (
-              <tr key={p._id}>
-                <td>{p.clienteNome}</td>
-                <td>{p.carro}</td>
+            {pedidos.map((pedido) => (
+              <tr key={pedido._id}>
+                <td>{pedido.clienteNome}</td>
+                <td>{pedido.carro}</td>
                 <td>
-                  {p.inicio} → {p.fim}
+                  {pedido.inicio} → {pedido.fim}
                 </td>
-                <td>{p.criadoEm.slice(0, 10)}</td>
+                <td>{pedido.criadoEm.slice(0, 10)}</td>
                 <td>
-                  <b className="badge" data-status={p.status}>
-                    {p.status}
+                  <b className="badge" data-status={pedido.status}>
+                    {pedido.status}
                   </b>
                 </td>
                 <td>
-                  {p.avaliacoes.map((a) => (
-                    <div key={a._id}>
-                      {a.agenteNome} — {a.parecer} ({a.data.slice(0, 10)}):{" "}
-                      {a.observacao}
+                  {pedido.avaliacoes.map((avaliacao) => (
+                    <div key={avaliacao._id}>
+                      {avaliacao.agenteNome} — {avaliacao.parecer} (
+                      {avaliacao.data.slice(0, 10)}): {avaliacao.observacao}
                     </div>
                   ))}
-                  {p.contrato && (
+                  {pedido.contrato && (
                     <div>
-                      Crédito: R$ {p.contrato.valor} em {p.contrato.prazo} meses
-                      ({p.contrato.situacao})
+                      Crédito: R$ {pedido.contrato.valor} em{" "}
+                      {pedido.contrato.prazo} meses ({pedido.contrato.situacao})
                     </div>
                   )}
                 </td>
                 <td className="acoes">
-                  {cliente ? (
+                  {usuarioEhCliente ? (
                     <>
-                      {p.status === "Em análise" && (
-                        <Link to={`/pedidos/${p._id}/editar`}>Editar</Link>
+                      {pedido.status === "Em análise" && (
+                        <Link to={`/pedidos/${pedido._id}/editar`}>Editar</Link>
                       )}
-                      {["Em análise", "Aprovado"].includes(p.status) && (
+                      {["Em análise", "Aprovado"].includes(pedido.status) && (
                         <button
                           className="perigo"
                           onClick={() =>
-                            acao(
-                              `/pedidos/${p._id}/cancelar`,
+                            executarAcaoDoPedido(
+                              `/pedidos/${pedido._id}/cancelar`,
                               "Cancelar pedido?",
                             )
                           }
@@ -121,12 +129,18 @@ export default function Pedidos() {
                     </>
                   ) : (
                     <>
-                      {p.status === "Em análise" && (
-                        <Link to={`/pedidos/${p._id}/avaliar`}>Avaliar</Link>
+                      {pedido.status === "Em análise" && (
+                        <Link to={`/pedidos/${pedido._id}/avaliar`}>
+                          Avaliar
+                        </Link>
                       )}
-                      {p.status === "Aprovado" && (
+                      {pedido.status === "Aprovado" && (
                         <button
-                          onClick={() => acao(`/pedidos/${p._id}/executar`)}
+                          onClick={() =>
+                            executarAcaoDoPedido(
+                              `/pedidos/${pedido._id}/executar`,
+                            )
+                          }
                         >
                           Iniciar contrato
                         </button>

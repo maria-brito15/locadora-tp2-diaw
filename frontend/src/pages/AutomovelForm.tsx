@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { Automovel } from "../types";
 
 export default function AutomovelForm() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [f, setF] = useState({
+  const { id: idDoAutomovel } = useParams();
+  const navegarPara = useNavigate();
+  const [dadosDoFormulario, setDadosDoFormulario] = useState({
     marca: "",
     modelo: "",
     ano: "",
@@ -15,79 +15,105 @@ export default function AutomovelForm() {
     matricula: "",
     proprietario: "",
   });
-  const [donos, setDonos] = useState<{ v: string; t: string }[]>([]);
-  const [erro, setErro] = useState<string | null>(null);
+  const [opcoesDeProprietarios, setOpcoesDeProprietarios] = useState<
+    { v: string; t: string }[]
+  >([]);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
-    let ativo = true;
+    let componenteMontado = true;
 
     api
       .get<{ v: string; t: string }[]>("/automoveis/donos")
-      .then((d) => ativo && setDonos(d))
-      .catch((e) => setErro(mensagem(e)));
-    if (!id) return;
-    api
-      .get<Automovel>(`/automoveis/${id}`)
       .then(
-        (a) =>
-          ativo &&
-          setF({
-            marca: a.marca,
-            modelo: a.modelo,
-            ano: String(a.ano),
-            placa: a.placa,
-            matricula: a.matricula,
-            proprietario: a.proprietario ?? "",
+        (opcoesCarregadas) =>
+          componenteMontado && setOpcoesDeProprietarios(opcoesCarregadas),
+      )
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
+    if (!idDoAutomovel) return;
+    api
+      .get<Automovel>(`/automoveis/${idDoAutomovel}`)
+      .then(
+        (automovelCarregado) =>
+          componenteMontado &&
+          setDadosDoFormulario({
+            marca: automovelCarregado.marca,
+            modelo: automovelCarregado.modelo,
+            ano: String(automovelCarregado.ano),
+            placa: automovelCarregado.placa,
+            matricula: automovelCarregado.matricula,
+            proprietario: automovelCarregado.proprietario ?? "",
           }),
       )
-      .catch((e) => setErro(mensagem(e)));
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
 
     return () => {
-      ativo = false;
+      componenteMontado = false;
     };
-  }, [id]);
+  }, [idDoAutomovel]);
 
-  const campo = (k: keyof typeof f) => ({
-    value: f[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setF({ ...f, [k]: e.target.value }),
+  const propriedadesDoCampo = (nomeDoCampo: keyof typeof dadosDoFormulario) => ({
+    value: dadosDoFormulario[nomeDoCampo],
+    onChange: (evento: React.ChangeEvent<HTMLInputElement>) =>
+      setDadosDoFormulario({
+        ...dadosDoFormulario,
+        [nomeDoCampo]: evento.target.value,
+      }),
   });
 
-  const enviar = async () => {
+  const enviarFormulario = async () => {
     try {
-      if (id) await api.put(`/automoveis/${id}`, f);
-      else await api.post("/automoveis", f);
-      navigate("/automoveis");
-    } catch (e) {
-      setErro(mensagem(e));
+      if (idDoAutomovel)
+        await api.put(`/automoveis/${idDoAutomovel}`, dadosDoFormulario);
+      else await api.post("/automoveis", dadosDoFormulario);
+      navegarPara("/automoveis");
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
-      <h2>{id ? "Editar automóvel" : "Novo automóvel"}</h2>
-      <Erro texto={erro} />
-      <Formulario onSubmit={enviar}>
-        <Campo rotulo="Marca" {...campo("marca")} required />
-        <Campo rotulo="Modelo" {...campo("modelo")} required />
-        <Campo rotulo="Ano" type="number" {...campo("ano")} required />
-        <Campo rotulo="Placa" {...campo("placa")} required />
+      <h2>{idDoAutomovel ? "Editar automóvel" : "Novo automóvel"}</h2>
+      <Erro mensagemDeErro={mensagemDeErro} />
+      <Formulario aoEnviar={enviarFormulario}>
+        <Campo rotulo="Marca" {...propriedadesDoCampo("marca")} required />
+        <Campo rotulo="Modelo" {...propriedadesDoCampo("modelo")} required />
+        <Campo
+          rotulo="Ano"
+          type="number"
+          {...propriedadesDoCampo("ano")}
+          required
+        />
+        <Campo rotulo="Placa" {...propriedadesDoCampo("placa")} required />
         <Campo
           rotulo="Matrícula / identificador"
-          {...campo("matricula")}
+          {...propriedadesDoCampo("matricula")}
           required
         />
         <label>
           Proprietário atual
           <select
-            value={f.proprietario}
-            onChange={(e) => setF({ ...f, proprietario: e.target.value })}
+            value={dadosDoFormulario.proprietario}
+            onChange={(evento) =>
+              setDadosDoFormulario({
+                ...dadosDoFormulario,
+                proprietario: evento.target.value,
+              })
+            }
             required
           >
             <option value="">Selecione...</option>
-            {donos.map((d) => (
-              <option key={d.v} value={d.v}>
-                {d.t}
+            {opcoesDeProprietarios.map((opcaoDeProprietario) => (
+              <option
+                key={opcaoDeProprietario.v}
+                value={opcaoDeProprietario.v}
+              >
+                {opcaoDeProprietario.t}
               </option>
             ))}
           </select>

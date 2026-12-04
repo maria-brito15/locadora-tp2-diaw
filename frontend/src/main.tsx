@@ -5,7 +5,6 @@ import App from "./App";
 import { AuthProvider } from "./auth";
 import "./styles.css";
 
-// Ponto de entrada do React: configura as rotas e o contexto de autenticação.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>

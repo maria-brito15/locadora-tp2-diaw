@@ -1,64 +1,87 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { Automovel, Pedido } from "../types";
 
 export default function PedidoForm() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [autos, setAutos] = useState<Automovel[]>([]);
-  const [f, setF] = useState({ automovelId: "", inicio: "", fim: "" });
-  const [erro, setErro] = useState<string | null>(null);
+  const { id: idDoPedido } = useParams();
+  const navegarPara = useNavigate();
+  const [automoveisDisponiveis, setAutomoveisDisponiveis] = useState<
+    Automovel[]
+  >([]);
+  const [dadosDoFormulario, setDadosDoFormulario] = useState({
+    automovelId: "",
+    inicio: "",
+    fim: "",
+  });
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
-    let ativo = true;
+    let componenteMontado = true;
 
     api
       .get<Automovel[]>("/automoveis")
-      .then((a) => ativo && setAutos(a))
-      .catch((e) => setErro(mensagem(e)));
-    if (!id) return;
-    api
-      .get<Pedido>(`/pedidos/${id}`)
       .then(
-        (p) =>
-          ativo &&
-          setF({ automovelId: p.automovelId, inicio: p.inicio, fim: p.fim }),
+        (automoveisCarregados) =>
+          componenteMontado && setAutomoveisDisponiveis(automoveisCarregados),
       )
-      .catch((e) => setErro(mensagem(e)));
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
+    if (!idDoPedido) return;
+    api
+      .get<Pedido>(`/pedidos/${idDoPedido}`)
+      .then(
+        (pedidoCarregado) =>
+          componenteMontado &&
+          setDadosDoFormulario({
+            automovelId: pedidoCarregado.automovelId,
+            inicio: pedidoCarregado.inicio,
+            fim: pedidoCarregado.fim,
+          }),
+      )
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
 
     return () => {
-      ativo = false;
+      componenteMontado = false;
     };
-  }, [id]);
+  }, [idDoPedido]);
 
-  const enviar = async () => {
+  const enviarFormulario = async () => {
     try {
-      if (id) await api.put(`/pedidos/${id}`, f);
-      else await api.post("/pedidos", f);
-      navigate("/pedidos");
-    } catch (e) {
-      setErro(mensagem(e));
+      if (idDoPedido) await api.put(`/pedidos/${idDoPedido}`, dadosDoFormulario);
+      else await api.post("/pedidos", dadosDoFormulario);
+      navegarPara("/pedidos");
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
-      <h2>{id ? "Editar pedido" : "Novo pedido de aluguel"}</h2>
-      <Erro texto={erro} />
-      <Formulario onSubmit={enviar}>
+      <h2>{idDoPedido ? "Editar pedido" : "Novo pedido de aluguel"}</h2>
+      <Erro mensagemDeErro={mensagemDeErro} />
+      <Formulario aoEnviar={enviarFormulario}>
         <label>
           Automóvel
           <select
-            value={f.automovelId}
-            onChange={(e) => setF({ ...f, automovelId: e.target.value })}
+            value={dadosDoFormulario.automovelId}
+            onChange={(evento) =>
+              setDadosDoFormulario({
+                ...dadosDoFormulario,
+                automovelId: evento.target.value,
+              })
+            }
             required
           >
             <option value="">Selecione...</option>
-            {autos.map((a) => (
-              <option key={a._id} value={a._id}>
-                {a.marca} {a.modelo} {a.ano} ({a.placa})
+            {automoveisDisponiveis.map((automovel) => (
+              <option key={automovel._id} value={automovel._id}>
+                {automovel.marca} {automovel.modelo} {automovel.ano} (
+                {automovel.placa})
               </option>
             ))}
           </select>
@@ -66,15 +89,25 @@ export default function PedidoForm() {
         <Campo
           rotulo="Início"
           type="date"
-          value={f.inicio}
-          onChange={(e) => setF({ ...f, inicio: e.target.value })}
+          value={dadosDoFormulario.inicio}
+          onChange={(evento) =>
+            setDadosDoFormulario({
+              ...dadosDoFormulario,
+              inicio: evento.target.value,
+            })
+          }
           required
         />
         <Campo
           rotulo="Fim"
           type="date"
-          value={f.fim}
-          onChange={(e) => setF({ ...f, fim: e.target.value })}
+          value={dadosDoFormulario.fim}
+          onChange={(evento) =>
+            setDadosDoFormulario({
+              ...dadosDoFormulario,
+              fim: evento.target.value,
+            })
+          }
           required
         />
         <button>Salvar</button>

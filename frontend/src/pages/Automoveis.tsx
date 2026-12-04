@@ -1,48 +1,50 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { useAuth } from "../auth";
 import { Erro } from "../components/Campo";
 import { Automovel } from "../types";
 
 export default function Automoveis() {
-  const { user } = useAuth();
-  const agente = user?.perfil === "agente";
-  const [autos, setAutos] = useState<Automovel[]>([]);
-  const [erro, setErro] = useState<string | null>(null);
+  const { usuarioLogado } = useAuth();
+  const usuarioEhAgente = usuarioLogado?.perfil === "agente";
+  const [automoveis, setAutomoveis] = useState<Automovel[]>([]);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
-  const carregar = useCallback(
+  const carregarAutomoveis = useCallback(
     () =>
       api
         .get<Automovel[]>("/automoveis")
-        .then(setAutos)
-        .catch((e) => setErro(mensagem(e))),
+        .then(setAutomoveis)
+        .catch((erroCapturado) =>
+          setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+        ),
     [],
   );
 
   useEffect(() => {
-    carregar();
-  }, [carregar]);
+    carregarAutomoveis();
+  }, [carregarAutomoveis]);
 
-  const excluir = async (id: string) => {
+  const excluirAutomovel = async (idDoAutomovel: string) => {
     if (!confirm("Excluir?")) return;
     try {
-      await api.del(`/automoveis/${id}`);
-      await carregar();
-    } catch (e) {
-      setErro(mensagem(e));
+      await api.del(`/automoveis/${idDoAutomovel}`);
+      await carregarAutomoveis();
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
       <h2>Automóveis</h2>
-      {agente && (
+      {usuarioEhAgente && (
         <p>
           <Link to="/automoveis/novo">+ Novo automóvel</Link>
         </p>
       )}
-      <Erro texto={erro} />
+      <Erro mensagemDeErro={mensagemDeErro} />
       <div className="tabela">
         <table>
           <thead>
@@ -57,19 +59,24 @@ export default function Automoveis() {
             </tr>
           </thead>
           <tbody>
-            {autos.map((a) => (
-              <tr key={a._id}>
-                <td>{a.marca}</td>
-                <td>{a.modelo}</td>
-                <td>{a.ano}</td>
-                <td>{a.placa}</td>
-                <td>{a.matricula}</td>
-                <td>{a.proprietarioNome}</td>
+            {automoveis.map((automovel) => (
+              <tr key={automovel._id}>
+                <td>{automovel.marca}</td>
+                <td>{automovel.modelo}</td>
+                <td>{automovel.ano}</td>
+                <td>{automovel.placa}</td>
+                <td>{automovel.matricula}</td>
+                <td>{automovel.proprietarioNome}</td>
                 <td className="acoes">
-                  {agente && (
+                  {usuarioEhAgente && (
                     <>
-                      <Link to={`/automoveis/${a._id}/editar`}>Editar</Link>
-                      <button className="perigo" onClick={() => excluir(a._id)}>
+                      <Link to={`/automoveis/${automovel._id}/editar`}>
+                        Editar
+                      </Link>
+                      <button
+                        className="perigo"
+                        onClick={() => excluirAutomovel(automovel._id)}
+                      >
                         Excluir
                       </button>
                     </>

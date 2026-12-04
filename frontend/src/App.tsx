@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Protegida, useAuth } from "./auth";
+import { RotaProtegida, useAuth } from "./auth";
 import Layout from "./components/Layout";
 import Login from "./pages/Login";
 import ClienteForm from "./pages/ClienteForm";
@@ -14,152 +14,147 @@ import Avaliar from "./pages/Avaliar";
 import Contratos from "./pages/Contratos";
 import ContratoForm from "./pages/ContratoForm";
 
-// Decide para qual página o usuário deve ser enviado ao abrir a aplicação.
-function Inicio() {
-  const { user, carregando } = useAuth();
+function RedirecionamentoInicial() {
+  const { usuarioLogado, carregandoSessao } = useAuth();
 
-  if (carregando) return <p>Carregando...</p>;
+  if (carregandoSessao) return <p>Carregando...</p>;
 
-  return <Navigate to={user ? "/pedidos" : "/login"} replace />;
+  return <Navigate to={usuarioLogado ? "/pedidos" : "/login"} replace />;
 }
 
-// Reúne as rotas e informa quais delas exigem login ou um perfil específico.
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<Inicio />} />
-        {/* Rotas públicas: entrar no sistema ou cadastrar um cliente. */}
+        <Route path="/" element={<RedirecionamentoInicial />} />
         <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<ClienteForm />} />
-
-        {/* Rotas disponíveis para usuários autenticados. */}
         <Route
           path="/pedidos"
           element={
-            <Protegida>
+            <RotaProtegida>
               <Pedidos />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/pedidos/novo"
           element={
-            <Protegida perfil="cliente">
+            <RotaProtegida perfilExigido="cliente">
               <PedidoForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/pedidos/:id/editar"
           element={
-            <Protegida perfil="cliente">
+            <RotaProtegida perfilExigido="cliente">
               <PedidoForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/pedidos/:id/avaliar"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <Avaliar />
-            </Protegida>
+            </RotaProtegida>
           }
         />
 
         <Route
           path="/automoveis"
           element={
-            <Protegida>
+            <RotaProtegida>
               <Automoveis />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/automoveis/novo"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <AutomovelForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/automoveis/:id/editar"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <AutomovelForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
 
         <Route
           path="/clientes"
           element={
-            <Protegida>
+            <RotaProtegida>
               <Clientes />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/clientes/:id/editar"
           element={
-            <Protegida perfil="cliente">
+            <RotaProtegida perfilExigido="cliente">
               <ClienteForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
 
         <Route
           path="/agentes"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <Agentes />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/agentes/novo"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <AgenteForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/agentes/:id/editar"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <AgenteForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
 
         <Route
           path="/contratos"
           element={
-            <Protegida>
+            <RotaProtegida>
               <Contratos />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/contratos/novo"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <ContratoForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
         <Route
           path="/contratos/:id/editar"
           element={
-            <Protegida perfil="agente">
+            <RotaProtegida perfilExigido="agente">
               <ContratoForm />
-            </Protegida>
+            </RotaProtegida>
           }
         />
 
-        <Route path="*" element={<Inicio />} />
+        <Route path="*" element={<RedirecionamentoInicial />} />
       </Route>
     </Routes>
   );

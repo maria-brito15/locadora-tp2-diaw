@@ -1,48 +1,50 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { useAuth } from "../auth";
 import { Erro } from "../components/Campo";
 import { ContratoCredito } from "../types";
 
 export default function Contratos() {
-  const { user } = useAuth();
+  const { usuarioLogado } = useAuth();
   const [contratos, setContratos] = useState<ContratoCredito[]>([]);
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
-  const carregar = useCallback(
+  const carregarContratos = useCallback(
     () =>
       api
         .get<ContratoCredito[]>("/contratos")
         .then(setContratos)
-        .catch((e) => setErro(mensagem(e))),
+        .catch((erroCapturado) =>
+          setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+        ),
     [],
   );
 
   useEffect(() => {
-    carregar();
-  }, [carregar]);
+    carregarContratos();
+  }, [carregarContratos]);
 
-  const excluir = async (id: string) => {
+  const excluirContrato = async (idDoContrato: string) => {
     if (!confirm("Excluir contrato?")) return;
     try {
-      await api.del(`/contratos/${id}`);
-      setErro(null);
-      await carregar();
-    } catch (e) {
-      setErro(mensagem(e));
+      await api.del(`/contratos/${idDoContrato}`);
+      setMensagemDeErro(null);
+      await carregarContratos();
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
       <h2>Contratos de crédito</h2>
-      {user?.tipoAgente === "banco" && (
+      {usuarioLogado?.tipoAgente === "banco" && (
         <p>
           <Link to="/contratos/novo">+ Novo contrato</Link>
         </p>
       )}
-      <Erro texto={erro} />
+      <Erro mensagemDeErro={mensagemDeErro} />
       <div className="tabela">
         <table>
           <thead>
@@ -58,20 +60,25 @@ export default function Contratos() {
             </tr>
           </thead>
           <tbody>
-            {contratos.map((c) => (
-              <tr key={c._id}>
-                <td>{c.clienteNome}</td>
-                <td>{c.carro}</td>
-                <td>{c.status}</td>
-                <td>{c.bancoNome}</td>
-                <td>R$ {c.valor}</td>
-                <td>{c.prazo} meses</td>
-                <td>{c.situacao}</td>
+            {contratos.map((contrato) => (
+              <tr key={contrato._id}>
+                <td>{contrato.clienteNome}</td>
+                <td>{contrato.carro}</td>
+                <td>{contrato.status}</td>
+                <td>{contrato.bancoNome}</td>
+                <td>R$ {contrato.valor}</td>
+                <td>{contrato.prazo} meses</td>
+                <td>{contrato.situacao}</td>
                 <td className="acoes">
-                  {c.bancoId === user?.refId && (
+                  {contrato.bancoId === usuarioLogado?.refId && (
                     <>
-                      <Link to={`/contratos/${c._id}/editar`}>Editar</Link>
-                      <button className="perigo" onClick={() => excluir(c._id)}>
+                      <Link to={`/contratos/${contrato._id}/editar`}>
+                        Editar
+                      </Link>
+                      <button
+                        className="perigo"
+                        onClick={() => excluirContrato(contrato._id)}
+                      >
                         Excluir
                       </button>
                     </>

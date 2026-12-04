@@ -1,29 +1,26 @@
 import { InputHTMLAttributes, ReactNode } from "react";
 
-// Campo de texto padronizado para os formulários da aplicação.
 export function Campo({
   rotulo,
-  ...props
+  ...propriedadesDoInput
 }: { rotulo: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label>
       {rotulo}
-      <input {...props} />
+      <input {...propriedadesDoInput} />
     </label>
   );
 }
 
-// Mostra uma mensagem somente quando existe um erro.
-export function Erro({ texto }: { texto: string | null }) {
-  return texto ? <p className="erro">{texto}</p> : null;
+export function Erro({ mensagemDeErro }: { mensagemDeErro: string | null }) {
+  return mensagemDeErro ? <p className="erro">{mensagemDeErro}</p> : null;
 }
 
-// Evita que o navegador recarregue a página ao enviar um formulário React.
 export function Formulario({
-  onSubmit,
+  aoEnviar,
   children,
 }: {
-  onSubmit: () => void;
+  aoEnviar: () => void;
   children: ReactNode;
 }) {
   return (
@@ -31,7 +28,7 @@ export function Formulario({
       className="form"
       onSubmit={(evento) => {
         evento.preventDefault();
-        onSubmit();
+        aoEnviar();
       }}
     >
       {children}

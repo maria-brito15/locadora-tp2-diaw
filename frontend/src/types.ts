@@ -7,7 +7,7 @@ export type Status =
   | "Cancelado"
   | "Contrato em execução";
 
-export interface User {
+export interface UsuarioLogado {
   id: string;
   perfil: Perfil;
   refId: string;

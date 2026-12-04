@@ -1,38 +1,40 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { useAuth } from "../auth";
 import { Erro } from "../components/Campo";
 import { Cliente } from "../types";
 
 export default function Clientes() {
-  const { user, recarregar } = useAuth();
-  const navigate = useNavigate();
+  const { usuarioLogado, recarregarUsuarioLogado } = useAuth();
+  const navegarPara = useNavigate();
   const [clientes, setClientes] = useState<Cliente[]>([]);
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .get<Cliente[]>("/clientes")
       .then(setClientes)
-      .catch((e) => setErro(mensagem(e)));
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
   }, []);
 
-  const excluir = async (id: string) => {
+  const excluirContaDoCliente = async (idDoCliente: string) => {
     if (!confirm("Excluir sua conta e pedidos?")) return;
     try {
-      await api.del(`/clientes/${id}`);
-      await recarregar();
-      navigate("/login");
-    } catch (e) {
-      setErro(mensagem(e));
+      await api.del(`/clientes/${idDoCliente}`);
+      await recarregarUsuarioLogado();
+      navegarPara("/login");
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
       <h2>Clientes</h2>
-      <Erro texto={erro} />
+      <Erro mensagemDeErro={mensagemDeErro} />
       <div className="tabela">
         <table>
           <thead>
@@ -47,23 +49,29 @@ export default function Clientes() {
             </tr>
           </thead>
           <tbody>
-            {clientes.map((c) => (
-              <tr key={c._id}>
-                <td>{c.nome}</td>
-                <td>{c.cpf}</td>
-                <td>{c.rg}</td>
-                <td>{c.endereco}</td>
-                <td>{c.profissao}</td>
+            {clientes.map((cliente) => (
+              <tr key={cliente._id}>
+                <td>{cliente.nome}</td>
+                <td>{cliente.cpf}</td>
+                <td>{cliente.rg}</td>
+                <td>{cliente.endereco}</td>
+                <td>{cliente.profissao}</td>
                 <td>
-                  {c.empregos
-                    .map((e) => `${e.entidade} (R$ ${e.rendimento})`)
+                  {cliente.empregos
+                    .map(
+                      (emprego) =>
+                        `${emprego.entidade} (R$ ${emprego.rendimento})`,
+                    )
                     .join("; ")}
                 </td>
                 <td className="acoes">
-                  {user?.refId === c._id && (
+                  {usuarioLogado?.refId === cliente._id && (
                     <>
-                      <Link to={`/clientes/${c._id}/editar`}>Editar</Link>
-                      <button className="perigo" onClick={() => excluir(c._id)}>
+                      <Link to={`/clientes/${cliente._id}/editar`}>Editar</Link>
+                      <button
+                        className="perigo"
+                        onClick={() => excluirContaDoCliente(cliente._id)}
+                      >
                         Excluir
                       </button>
                     </>

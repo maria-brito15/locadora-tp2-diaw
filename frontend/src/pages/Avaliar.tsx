@@ -1,61 +1,69 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, mensagem } from "../api";
+import { api, extrairMensagemDeErro } from "../api";
 import { useAuth } from "../auth";
 import { Campo, Erro, Formulario } from "../components/Campo";
 import { Pedido } from "../types";
 
 export default function Avaliar() {
-  const { id } = useParams();
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const [pedido, setPedido] = useState<Pedido | null>(null);
-  const [f, setF] = useState({
+  const { id: idDoPedido } = useParams();
+  const { usuarioLogado } = useAuth();
+  const navegarPara = useNavigate();
+  const [pedidoAvaliado, setPedidoAvaliado] = useState<Pedido | null>(null);
+  const [dadosDoFormulario, setDadosDoFormulario] = useState({
     parecer: "aprovado",
     observacao: "",
     valor: "",
     prazo: "",
     situacao: "Concedido",
   });
-  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
 
   useEffect(() => {
     api
-      .get<Pedido>(`/pedidos/${id}`)
-      .then((p) => {
-        if (p.status !== "Em análise") {
-          setErro("Só pedidos em análise podem ser avaliados");
+      .get<Pedido>(`/pedidos/${idDoPedido}`)
+      .then((pedidoCarregado) => {
+        if (pedidoCarregado.status !== "Em análise") {
+          setMensagemDeErro("Só pedidos em análise podem ser avaliados");
         }
-        setPedido(p);
+        setPedidoAvaliado(pedidoCarregado);
       })
-      .catch((e) => setErro(mensagem(e)));
-  }, [id]);
+      .catch((erroCapturado) =>
+        setMensagemDeErro(extrairMensagemDeErro(erroCapturado)),
+      );
+  }, [idDoPedido]);
 
-  const enviar = async () => {
+  const enviarFormulario = async () => {
     try {
-      await api.post(`/pedidos/${id}/avaliar`, f);
-      navigate("/pedidos");
-    } catch (e) {
-      setErro(mensagem(e));
+      await api.post(`/pedidos/${idDoPedido}/avaliar`, dadosDoFormulario);
+      navegarPara("/pedidos");
+    } catch (erroCapturado) {
+      setMensagemDeErro(extrairMensagemDeErro(erroCapturado));
     }
   };
 
   return (
     <>
       <h2>Avaliação financeira</h2>
-      <Erro texto={erro} />
-      {pedido && (
+      <Erro mensagemDeErro={mensagemDeErro} />
+      {pedidoAvaliado && (
         <p>
-          <b>Cliente:</b> {pedido.clienteNome} · <b>Automóvel:</b>{" "}
-          {pedido.carro} · <b>Período:</b> {pedido.inicio} a {pedido.fim}
+          <b>Cliente:</b> {pedidoAvaliado.clienteNome} · <b>Automóvel:</b>{" "}
+          {pedidoAvaliado.carro} · <b>Período:</b> {pedidoAvaliado.inicio} a{" "}
+          {pedidoAvaliado.fim}
         </p>
       )}
-      <Formulario onSubmit={enviar}>
+      <Formulario aoEnviar={enviarFormulario}>
         <label>
           Parecer
           <select
-            value={f.parecer}
-            onChange={(e) => setF({ ...f, parecer: e.target.value })}
+            value={dadosDoFormulario.parecer}
+            onChange={(evento) =>
+              setDadosDoFormulario({
+                ...dadosDoFormulario,
+                parecer: evento.target.value,
+              })
+            }
           >
             <option value="aprovado">Aprovado</option>
             <option value="reprovado">Reprovado</option>
@@ -65,12 +73,17 @@ export default function Avaliar() {
           Observação / justificativa
           <textarea
             rows={3}
-            value={f.observacao}
-            onChange={(e) => setF({ ...f, observacao: e.target.value })}
+            value={dadosDoFormulario.observacao}
+            onChange={(evento) =>
+              setDadosDoFormulario({
+                ...dadosDoFormulario,
+                observacao: evento.target.value,
+              })
+            }
             required
           />
         </label>
-        {user?.tipoAgente === "banco" && (
+        {usuarioLogado?.tipoAgente === "banco" && (
           <>
             <h4>Contrato de crédito (opcional, apenas se aprovado)</h4>
             <Campo
@@ -78,20 +91,35 @@ export default function Avaliar() {
               type="number"
               step="0.01"
               min="0"
-              value={f.valor}
-              onChange={(e) => setF({ ...f, valor: e.target.value })}
+              value={dadosDoFormulario.valor}
+              onChange={(evento) =>
+                setDadosDoFormulario({
+                  ...dadosDoFormulario,
+                  valor: evento.target.value,
+                })
+              }
             />
             <Campo
               rotulo="Prazo (meses)"
               type="number"
               min="1"
-              value={f.prazo}
-              onChange={(e) => setF({ ...f, prazo: e.target.value })}
+              value={dadosDoFormulario.prazo}
+              onChange={(evento) =>
+                setDadosDoFormulario({
+                  ...dadosDoFormulario,
+                  prazo: evento.target.value,
+                })
+              }
             />
             <Campo
               rotulo="Situação do crédito"
-              value={f.situacao}
-              onChange={(e) => setF({ ...f, situacao: e.target.value })}
+              value={dadosDoFormulario.situacao}
+              onChange={(evento) =>
+                setDadosDoFormulario({
+                  ...dadosDoFormulario,
+                  situacao: evento.target.value,
+                })
+              }
             />
           </>
         )}
