@@ -7,8 +7,7 @@
   <tr>
     <td width="800px">
       <div align="justify">
-        Projeto da disciplina de <b>Desenvolvimento e Integração de Aplicações Web</b> (Trabalho Prático 2 - Aplicação Final). Reúne <i>cadastro de usuários, automóveis e pedidos de aluguel</i>, além da <i>avaliação financeira</i> feita por agentes e do <i>contrato de crédito</i> opcional concedido por bancos. A aplicação segue a arquitetura <b>MVC</b>, persiste os dados em <b>MongoDB</b> (driver oficial `mongodb`) e foi desenvolvida em três sprints, combinando modelagem UML e implementação.
-      </div>
+        Projeto da disciplina de <b>Desenvolvimento e Integração de Aplicações Web</b> (Trabalho Prático 2 - Aplicação Final). Reúne <i>cadastro de usuários, automóveis e pedidos de aluguel</i>, além da <i>avaliação financeira</i> feita por agentes e do <i>contrato de crédito</i> opcional concedido por bancos. A aplicação segue a arquitetura <b>MVC</b> e persiste os dados em <b>MongoDB</b> (driver oficial `mongodb`).
     </td>
   </tr>
 </table>
@@ -16,8 +15,6 @@
 ## 🚧 Status do Projeto
 
 ![Versão](https://img.shields.io/badge/Versão-v1.0.0-blue?style=for-the-badge) ![Node.js](https://img.shields.io/badge/Node.js-22+-007ec6?style=for-the-badge&logo=nodedotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-007ec6?style=for-the-badge&logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React-18-007ec6?style=for-the-badge&logo=react&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-5-007ec6?style=for-the-badge&logo=vite&logoColor=white) ![Express](https://img.shields.io/badge/Express-5-007ec6?style=for-the-badge&logo=express&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-7-007ec6?style=for-the-badge&logo=mongodb&logoColor=white) ![Docker](https://img.shields.io/badge/Docker_Compose-007ec6?style=for-the-badge&logo=docker&logoColor=white) ![ESLint](https://img.shields.io/badge/ESLint-9-007ec6?style=for-the-badge&logo=eslint&logoColor=white)
-
-**Sprint 3 concluída** (protótipo funcional). Pendências conhecidas em [Limitações e Pendências](#-limitações-e-pendências).
 
 ---
 
@@ -50,13 +47,6 @@
 
 ---
 
-## 🔗 Links Úteis
-* 💻 **Repositório:** [GitHub](https://github.com/maria-brito15/locadora-TP)
-* 📖 **Documentação de modelagem:** [`docs/`](./docs/README.md)
-* 🌐 **Aplicação local:** <http://localhost:3000>
-
----
-
 ## 📝 Sobre o Projeto
 
 Empresas e bancos precisam analisar a situação financeira de quem deseja alugar um automóvel antes de liberar o contrato. Este sistema centraliza esse fluxo:
@@ -64,9 +54,6 @@ Empresas e bancos precisam analisar a situação financeira de quem deseja aluga
 - o **cliente** se cadastra, escolhe um automóvel, informa o período e acompanha o status do pedido;
 - o **agente** (empresa ou banco) consulta pedidos pendentes, registra o parecer financeiro com justificativa e, quando for um banco, pode conceder um contrato de crédito;
 - o pedido percorre os status **Em análise → Aprovado/Reprovado → Contrato em execução**, ou **Cancelado** pelo cliente.
-
-O projeto tem contexto acadêmico e demonstra coerência entre requisitos, modelagem UML e código.
-
 ---
 
 ## ✨ Funcionalidades Principais
@@ -91,7 +78,6 @@ O projeto tem contexto acadêmico e demonstra coerência entre requisitos, model
 5. Um cliente possui no máximo 3 vínculos de empregador/rendimento.
 6. Um contrato de crédito só pode ser concedido por agente do tipo banco.
 7. Todo automóvel possui proprietário identificado (cliente, empresa ou banco); o proprietário (cliente ou agente) não pode ser excluído enquanto possuir automóveis, e automóvel com pedidos não pode ser excluído.
-8. Alterações no modelo e nas regras são refletidas nos diagramas UML (`docs/`) e no código.
 
 ### Status do pedido
 
@@ -154,19 +140,7 @@ A aplicação adota o padrão **MVC** com front-end React (View) separado de uma
 - Autorização feita nos controllers por perfil e por posse do recurso (o cliente só mexe no que é dele).
 - Sessões em memória, suficientes para o protótipo.
 
-### Diagramas UML
-
-Todos os modelos estão em [`docs/`](./docs/README.md) e são renderizados pelo GitHub (Mermaid).
-
-| Diagrama | Sprint | Arquivo |
-|---|---|---|
-| Casos de uso | 1 | [docs/casos-de-uso.md](./docs/casos-de-uso.md) |
-| Histórias de usuário e estados do pedido | 1 | [docs/historias-de-usuario.md](./docs/historias-de-usuario.md) |
-| Classes | 1 | [docs/diagrama-de-classes.md](./docs/diagrama-de-classes.md) |
-| Pacotes | 1 | [docs/diagrama-de-pacotes.md](./docs/diagrama-de-pacotes.md) |
-| Componentes | 2 | [docs/diagrama-de-componentes.md](./docs/diagrama-de-componentes.md) |
-
-Resumo do modelo de classes:
+#### Resumo do modelo de classes:
 
 ```mermaid
 classDiagram
@@ -191,18 +165,6 @@ classDiagram
   Automovel "*" -- "1" Cliente : proprietário (se cliente)
   Automovel "*" -- "1" Agente : proprietário (se empresa/banco)
 ```
-
-### Evolução dos diagramas entre as sprints
-
-| Sprint | Alteração | Motivo |
-|---|---|---|
-| 1 | Casos de uso, histórias, classes e pacotes | Modelagem inicial do domínio |
-| 2 | Diagramas revisados e diagrama de componentes | Feedback recebido e estrutura MVC com MongoDB |
-| 3 | Front-end migrado para React (SPA) consumindo API JSON; relação `Pedido → Agente (responsável)`, caso de uso "Colocar pedido em execução", estados do pedido e execução integrada com Docker Compose | Alinhamento com a implementação final e preparação da demonstração local |
-
-O histórico detalhado fica em [docs/README.md](./docs/README.md) e nos commits do repositório.
-
-Para entender a organização dos arquivos e acompanhar o caminho de uma funcionalidade do React até o MongoDB, consulte o [Guia de leitura do código](./docs/guia-do-codigo.md).
 
 ---
 
@@ -312,14 +274,6 @@ Nesse modo, acesse o frontend em <http://localhost:5173>. O Vite encaminha as ch
 
 ---
 
-## 🚀 Deploy
-
-O projeto é um protótipo acadêmico e não foi publicado em nenhum provedor. A demonstração local completa é feita pelo Docker Compose, que compila o React, prepara a API e inicia o MongoDB. Consulte [Execução completa com Docker Compose](#-execução-completa-com-docker-compose-recomendada).
-
-Em um ambiente publicado, configure um segredo de sessão próprio, autenticação no MongoDB, HTTPS e um armazenamento de sessões adequado; os valores e serviços deste Compose são destinados à demonstração local.
-
----
-
 ## 📂 Estrutura de Pastas
 
 ```
@@ -335,13 +289,7 @@ Em um ambiente publicado, configure um segredo de sessão próprio, autenticaç�
 ├── tsconfig.json
 ├── tsconfig.build.json          # Configuração de build da API.
 │
-├── /docs                        # 📚 Modelagem UML e histórias de usuário.
-│   ├── README.md
-│   ├── casos-de-uso.md
-│   ├── historias-de-usuario.md
-│   ├── diagrama-de-classes.md
-│   ├── diagrama-de-pacotes.md
-│   ├── diagrama-de-componentes.md
+├── /docs                       
 │   └── /img                     # 🖼️ Capturas de tela usadas no README.
 │
 ├── /src                         # 🖥️ API Express (Controller e Model)
@@ -458,18 +406,8 @@ Sem baixar o Chromium, use o Edge instalado no Windows: `PW_CHANNEL=msedge npm r
 
 ---
 
-## 🤝 Contribuição
-
-1. Faça um `fork` do projeto.
-2. Crie uma branch (`git checkout -b feature/minha-feature`).
-3. Commit suas mudanças seguindo [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`git commit -m 'feat: adiciona X'`).
-4. Execute `npm run check` e `npm run lint` antes do push.
-5. Faça o `push` e abra um **Pull Request**.
-
----
-
 ## 📄 Licença
 
-Projeto acadêmico. Defina a licença antes de publicar (ex.: MIT).
+Projeto acadêmico. 
 
 ---
